@@ -5,7 +5,7 @@
     <!-- Búsqueda por voz (speech_to_text). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
-        android:label="mimercado_frontend"
+        android:label="MiMercado"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

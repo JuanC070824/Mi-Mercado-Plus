@@ -72,11 +72,15 @@ class PedidosApiRepository implements PedidoRepository {
             (data is Map && data['estado'] == 'rechazado')) {
           _intentos.remove((body?['pedido_id'] as num?)?.toInt());
         }
-        throw PedidoException(
-          data is Map && data['detail'] is String
-              ? data['detail'] as String
-              : tr('No pudimos guardar el cambio. Revisa los datos.'),
-        );
+        final mensaje = switch (data) {
+          List<dynamic> d when d.isNotEmpty => d.first.toString(),
+          Map<dynamic, dynamic> d when d['detail'] != null =>
+            d['detail'].toString(),
+          Map<dynamic, dynamic> d when d.values.isNotEmpty =>
+            d.values.first.toString(),
+          _ => tr('No pudimos guardar el cambio. Revisa los datos.'),
+        };
+        throw PedidoException(mensaje);
       }
       return data;
     } on PedidoException {
@@ -253,6 +257,14 @@ class PedidosApiRepository implements PedidoRepository {
       );
     }
     await _guardar('/api/pedidos/$id/cotizaciones/${quote['id']}/aceptar/', {});
+  }
+
+  @override
+  Future<void> cancelarPedido(int id) async {
+    await _guardar('/api/pedidos/$id/cancelar/', {});
+    _datos.remove(id);
+    _vigente = null;
+    _vigenteEn = null;
   }
 
   @override

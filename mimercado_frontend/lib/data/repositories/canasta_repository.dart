@@ -20,6 +20,9 @@ abstract class CanastaRepository {
   /// la escuchan para actualizarse solas.
   ValueListenable<Canasta> get canasta;
 
+  /// Indica que hay cambios locales pendientes de guardar en el backend.
+  ValueListenable<bool> get sincronizando;
+
   /// Suma un paso (0.5 kg, 1 atado…) del producto.
   /// Falla si es de otro mercado, si está agotado o si el puesto está cerrado.
   Future<Canasta> agregar(Puesto puesto, Producto producto);
@@ -50,9 +53,13 @@ class CanastaRepositoryMock implements CanastaRepository {
   static const int maxListaMandado = 300;
 
   final ValueNotifier<Canasta> _canasta = ValueNotifier(const Canasta());
+  final ValueNotifier<bool> _sincronizando = ValueNotifier(false);
 
   @override
   ValueListenable<Canasta> get canasta => _canasta;
+
+  @override
+  ValueListenable<bool> get sincronizando => _sincronizando;
 
   @override
   Future<Canasta> agregar(Puesto puesto, Producto producto) => cambiarCantidad(

@@ -24,29 +24,22 @@ class CanastaScreen extends StatefulWidget {
 
 class _CanastaScreenState extends State<CanastaScreen> {
   final CanastaRepository _repo = canastaApp;
-  bool _ocupado = false;
 
   Future<void> _cambiar(
     GrupoPuesto g,
     Future<Object?> Function() accion,
   ) async {
-    if (_ocupado) return;
-    setState(() => _ocupado = true);
     await cambiarCanasta(context, g.puesto, accion);
-    if (mounted) setState(() => _ocupado = false);
   }
 
   /// Quita el producto y ofrece «Deshacer» unos segundos: el botón es grande
   /// y puede tocarse sin querer.
   Future<void> _quitar(GrupoPuesto g, ItemCanasta it) async {
-    if (_ocupado) return;
-    setState(() => _ocupado = true);
     final ok = await cambiarCanasta(
       context,
       g.puesto,
       () => _repo.quitar(it.producto.id),
     );
-    if (mounted) setState(() => _ocupado = false);
     if (!ok || !mounted) return;
     final messenger = ScaffoldMessenger.of(context);
     messenger
@@ -71,10 +64,13 @@ class _CanastaScreenState extends State<CanastaScreen> {
                 onPressed: () async {
                   messenger.hideCurrentSnackBar();
                   try {
+                    final cantidadActual = _repo.canasta.value.cantidadDe(
+                      it.producto.id,
+                    );
                     await _repo.cambiarCantidad(
                       g.puesto,
                       it.producto,
-                      it.cantidad,
+                      cantidadActual + it.cantidad,
                     );
                   } on CanastaException catch (e) {
                     messenger.showSnackBar(
@@ -178,7 +174,7 @@ class _CanastaScreenState extends State<CanastaScreen> {
         for (final g in c.grupos) ...[
           _GrupoPuesto(
             grupo: g,
-            habilitado: !_ocupado,
+            habilitado: true,
             onSumar: (it) =>
                 _cambiar(g, () => _repo.agregar(g.puesto, it.producto)),
             onRestar: (it) => _cambiar(g, () => _repo.restar(it.producto)),
@@ -223,9 +219,15 @@ class _CanastaScreenState extends State<CanastaScreen> {
           ),
         ),
         const SizedBox(height: 20),
-        BotonPrincipal(
-          texto: tr('Continuar'),
-          onPressed: _ocupado ? null : () => context.push('/canasta/entrega'),
+        ValueListenableBuilder<bool>(
+          valueListenable: _repo.sincronizando,
+          builder: (context, sincronizando, _) => BotonPrincipal(
+            texto: tr('Continuar'),
+            cargando: sincronizando,
+            onPressed: sincronizando
+                ? null
+                : () => context.push('/canasta/entrega'),
+          ),
         ),
         const SizedBox(height: 8),
         Center(

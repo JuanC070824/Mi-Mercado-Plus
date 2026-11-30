@@ -58,7 +58,7 @@ __pycache__/
 .env.*
 !.env.example
 *.pem
-
+*.apk
 
 
 # Archivos estáticos generados por collectstatic (Render)

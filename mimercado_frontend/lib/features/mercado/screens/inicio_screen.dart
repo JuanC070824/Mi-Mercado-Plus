@@ -13,6 +13,7 @@ import '../../../data/models/canasta.dart';
 import '../../../data/models/puesto.dart';
 import '../../../data/models/usuario.dart';
 import '../../../data/repositories/repositorios_app.dart';
+import '../../../data/repositories/canasta_api_repository.dart';
 import '../../../data/repositories/catalogo_repository.dart';
 import '../../../data/repositories/catalogo_api_repository.dart';
 import '../widgets/componentes_inicio.dart';
@@ -56,6 +57,12 @@ class _InicioScreenState extends State<InicioScreen> {
     _repo = ApiConfig.configurada
         ? CatalogoApiRepository.instancia
         : CatalogoRepositoryMock();
+    final canasta = canastaApp;
+    if (canasta is CanastaApiRepository) {
+      // Se adelanta esta descarga mientras la persona mira el inicio para que
+      // su primer toque en + o − también responda al instante.
+      unawaited(canasta.cargar().catchError((_) => canasta.canasta.value));
+    }
     _cargarNombres();
     _cargarPuestos();
   }

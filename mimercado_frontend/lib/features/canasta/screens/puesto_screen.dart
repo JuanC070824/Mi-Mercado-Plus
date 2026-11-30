@@ -38,7 +38,6 @@ class _PuestoScreenState extends State<PuestoScreen> {
   List<Producto> _productos = [];
   bool _cargando = true;
   String? _error;
-  bool _ocupado = false; // evita dobles toques mientras se guarda
 
   @override
   void initState() {
@@ -74,10 +73,8 @@ class _PuestoScreenState extends State<PuestoScreen> {
   }
 
   Future<void> _cambiar(Future<Object?> Function() accion) async {
-    if (_ocupado || _puesto == null) return;
-    setState(() => _ocupado = true);
+    if (_puesto == null) return;
     await cambiarCanasta(context, _puesto!, accion);
-    if (mounted) setState(() => _ocupado = false);
   }
 
   @override
@@ -151,7 +148,7 @@ class _PuestoScreenState extends State<PuestoScreen> {
             _TarjetaProducto(
               producto: prod,
               cantidad: canasta.cantidadDe(prod.id),
-              habilitado: puesto.abierto && !_ocupado,
+              habilitado: puesto.abierto,
               onSumar: () => _cambiar(() => _canasta.agregar(puesto, prod)),
               onRestar: () => _cambiar(() => _canasta.restar(prod)),
             ),
