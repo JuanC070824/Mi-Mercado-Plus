@@ -24,6 +24,10 @@ class Puesto {
     required this.calificacion,
     required this.resenas,
     this.abierto = true,
+    this.numero,
+    this.referencia,
+    this.latitud,
+    this.longitud,
   });
 
   final int id;
@@ -34,4 +38,10 @@ class Puesto {
   final double calificacion; // promedio de resenas_puesto.estrellas
   final int resenas;
   final bool abierto; // puestos.abierto
+  final String? numero;
+  final String? referencia;
+
+  /// Por ahora son las coordenadas del mercado al que pertenece el puesto.
+  final double? latitud;
+  final double? longitud;
 }

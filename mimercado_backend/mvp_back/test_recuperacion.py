@@ -78,3 +78,10 @@ class RecuperarContrasenaTests(TestCase):
         r=self.recuperar()
         self.assertEqual(r.status_code,200)
         self.assertNotIn('codigo_demostracion',r.data)
+
+    @override_settings(RECUPERACION_MODO='disabled')
+    def test_recuperacion_deshabilitada_remite_a_soporte(self):
+        r=self.recuperar()
+        self.assertEqual(r.status_code,503)
+        self.assertIn('soporte',r.data['detail'].lower())
+        self.assertEqual(self.restablecer('123456').status_code,503)

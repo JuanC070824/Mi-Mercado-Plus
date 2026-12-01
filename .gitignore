@@ -58,8 +58,16 @@ __pycache__/
 .env.*
 !.env.example
 *.pem
+*.apk
 
+# Configuración Firebase local (cada integrante la descarga desde Firebase).
+**/android/app/google-services.json
 
 
 # Archivos estáticos generados por collectstatic (Render)
 mimercado_backend/staticfiles/
+
+# Credenciales privadas de Firebase Admin
+**/*firebase-adminsdk-*.json
+**/firebase-service-account*.json
+**/serviceAccountKey*.json

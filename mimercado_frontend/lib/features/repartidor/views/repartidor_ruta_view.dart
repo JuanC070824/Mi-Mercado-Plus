@@ -7,7 +7,8 @@ import '../widgets/piezas_repartidor.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
-/// Recojo por paradas: solo la parada que toca tiene botón.
+/// Recojo por paradas: cualquier bolsa lista puede recogerse sin bloquear las
+/// demás. El número de parada se conserva como orden sugerido.
 class RepartidorRutaView extends StatelessWidget {
   const RepartidorRutaView({
     super.key,
@@ -32,12 +33,12 @@ class RepartidorRutaView extends StatelessWidget {
     final recogidos = partes
         .where((x) => x.estado == EstadoPedidoPuesto.recogido)
         .length;
-    final siguiente = partes
-        .where((x) => x.estado != EstadoPedidoPuesto.recogido)
-        .firstOrNull
-        ?.id;
     final faltan = partes.length - recogidos;
     final listo = partes.isNotEmpty && faltan == 0;
+    final mercadoRaw = datos['mercado'];
+    final mercado = mercadoRaw is Map ? mercadoRaw : const {};
+    final mercadoNombre = mercado['nombre']?.toString().trim() ?? '';
+    final mercadoDireccion = mercado['direccion']?.toString().trim() ?? '';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -52,6 +53,38 @@ class RepartidorRutaView extends StatelessWidget {
           datos: datos,
           ganancia: (datos['ganancia_repartidor_centavos'] as num?)?.toInt(),
         ),
+        if (mercadoNombre.isNotEmpty || mercadoDireccion.isNotEmpty)
+          TarjetaApp(
+            color: AppColors.azulClaro,
+            colorBorde: AppColors.azul,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(Icons.location_on_outlined, color: AppColors.azul),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (mercadoNombre.isNotEmpty)
+                        Text(
+                          mercadoNombre,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      if (mercadoDireccion.isNotEmpty)
+                        Text(
+                          mercadoDireccion,
+                          style: const TextStyle(fontSize: 16),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         TituloRepartidor(
           tr('Recogidos {0} de {1} puestos', [recogidos, partes.length]),
         ),
@@ -80,7 +113,7 @@ class RepartidorRutaView extends StatelessWidget {
         for (final pp in partes)
           _Parada(
             parte: pp,
-            habilitada: pp.id == siguiente,
+            habilitada: pp.estado == EstadoPedidoPuesto.listo,
             ocupado: ocupado,
             alRecoger: () => alRecoger(pp),
           ),
@@ -122,6 +155,12 @@ class _Parada extends StatelessWidget {
   Widget build(BuildContext context) {
     final recogida = parte.estado == EstadoPedidoPuesto.recogido;
     final lista = parte.estado == EstadoPedidoPuesto.listo;
+    final ubicacionInterna = [
+      if ((parte.puesto.referencia ?? '').trim().isNotEmpty)
+        parte.puesto.referencia!.trim(),
+      if ((parte.puesto.numero ?? '').trim().isNotEmpty)
+        tr('Puesto {0}', [parte.puesto.numero!.trim()]),
+    ].join(' · ');
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: TarjetaApp(
@@ -148,6 +187,29 @@ class _Parada extends StatelessWidget {
                       color: AppColors.textoSecundario,
                     ),
                   ),
+                  if (ubicacionInterna.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Icon(
+                          Icons.store_mall_directory_outlined,
+                          color: AppColors.azul,
+                          size: 21,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            ubicacionInterna,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                   const SizedBox(height: 8),
                   Align(
                     alignment: AlignmentDirectional.centerStart,

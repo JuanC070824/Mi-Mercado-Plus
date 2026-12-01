@@ -9,6 +9,12 @@ Map<String, dynamic> pedidoRepartoJson({
   'cliente_nombre': 'María del Pilar',
   'cliente_celular': '900000001',
   'mercado_id': 1,
+  'mercado': {
+    'nombre': 'Mercado Santa Rosa',
+    'direccion': 'Av. Mercado 123',
+    'latitud': '-12.050000',
+    'longitud': '-77.030000',
+  },
   'estado': estado,
   'metodo_pago': metodo,
   'direccion': 'Av. Santa Rosa 123',
@@ -33,6 +39,10 @@ Map<String, dynamic> pedidoRepartoJson({
           'mercado_id': 1,
           'nombre': i == 0 ? 'Verduras Rosa' : 'Carnicería Huancayo',
           'casero': i == 0 ? 'Rosa' : 'Julio',
+          'numero': i == 0 ? '40' : '12',
+          'referencia': i == 0 ? 'Bloque B' : 'Bloque A',
+          'latitud': '-12.050000',
+          'longitud': '-77.030000',
           'abierto': true,
         },
         'detalles': [

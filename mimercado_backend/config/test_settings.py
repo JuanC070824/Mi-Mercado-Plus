@@ -1,6 +1,7 @@
 import os
 os.environ.setdefault('DJANGO_SECRET_KEY','solo-suite-de-pruebas-no-usar-en-servidor')
 from .settings import *
+ROOT_URLCONF='config.test_urls'
 DATABASES={'default':{'ENGINE':'django.db.backends.sqlite3','NAME':':memory:'}}
 MVP_SQLITE_TESTS=True
 PAYMENT_MODE='mock'

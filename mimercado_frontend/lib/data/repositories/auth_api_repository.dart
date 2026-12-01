@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import '../../core/config/api_config.dart';
 import '../../core/config/servidor.dart';
 import '../../core/state/sesion_state.dart';
+import '../../core/notifications/notificaciones_service.dart';
 import '../models/direccion.dart';
 import '../models/rol.dart';
 import '../models/usuario.dart';
@@ -392,6 +393,7 @@ class AuthApiRepository implements AuthRepository {
         token: token,
         expiresIn: (data['expires_in'] as num?)?.toInt() ?? 3600,
       );
+      unawaited(NotificacionesService.instancia.activarParaSesion());
       return ResultadoAuth.ok(usuario);
     } on TimeoutException {
       return ResultadoAuth.error(

@@ -27,6 +27,8 @@ class RepartoApiTests(TestCase):
         order=self.quoted_order()
         if efectivo: Pedido.objects.filter(pk=order).update(metodo_pago='efectivo')
         else:self.assertEqual(self.pay(order,key=f'intento_{order}').status_code,200)
+        PedidoPuesto.objects.filter(pedido_id=order).update(estado='listo')
+        Pedido.objects.filter(pk=order).update(estado='listo_para_recojo')
         return order
     def aceptar(self,u,order):
         self.auth(u);r=self.post(f'/api/repartidor/pedidos/{order}/aceptar/',{})
@@ -47,6 +49,8 @@ class RepartoApiTests(TestCase):
         self.auth(self.user)
         self.assertEqual(self.pay(order).status_code, 200)
         self.assertEqual(self.pay(order).status_code, 200)
+        PedidoPuesto.objects.filter(pedido_id=order).update(estado='listo')
+        Pedido.objects.filter(pk=order).update(estado='listo_para_recojo')
         self.auth(self.seller)
         inicio = self.client.get('/api/vendedor/inicio/').data
         self.assertTrue(inicio['pedidos_activos'][0]['pago_confirmado'])
@@ -88,6 +92,17 @@ class RepartoApiTests(TestCase):
     def test_yape_sin_pago_no_se_asigna(self):
         order=self.quoted_order();u,rm=self.driver();self.auth(u)
         self.assertEqual(self.post(f'/api/repartidor/pedidos/{order}/aceptar/',{}).status_code,400)
+    def test_no_se_ofrece_hasta_que_todas_las_bolsas_estan_listas(self):
+        order=self.quoted_order()
+        self.assertEqual(self.pay(order).status_code,200)
+        partes=list(PedidoPuesto.objects.filter(pedido_id=order).order_by('id'))
+        partes[0].estado='listo';partes[0].save(update_fields=['estado'])
+        u,rm=self.driver();self.auth(u)
+        self.assertEqual(self.client.get('/api/repartidor/inicio/').data['ofertas'],[])
+        self.assertEqual(self.post(f'/api/repartidor/pedidos/{order}/aceptar/',{}).status_code,400)
+        PedidoPuesto.objects.filter(pedido_id=order).update(estado='listo')
+        Pedido.objects.filter(pk=order).update(estado='listo_para_recojo')
+        self.assertEqual(self.client.get('/api/repartidor/inicio/').data['ofertas'][0]['id'],order)
     def test_solo_mercado_autorizado_y_disponible(self):
         order=self.preparado();otro=Mercado.objects.create(nombre='Otro',direccion='D')
         u,rm=self.driver(mercado=otro);self.auth(u)
@@ -110,18 +125,34 @@ class RepartoApiTests(TestCase):
         self.assertEqual(self.post(f'/api/repartidor/pedidos/{order}/aceptar/',{}).status_code,400)
         self.assertEqual(Entrega.objects.filter(pedido_id=order).count(),1)
         self.assertEqual(EntregaParada.objects.filter(entrega=entrega).count(),2)
+    def test_ruta_usa_numero_fisico_del_puesto_y_no_id_de_creacion(self):
+        self.market.latitud='-12.050000';self.market.longitud='-77.030000'
+        self.market.save(update_fields=['latitud','longitud'])
+        self.stall.numero='20';self.stall.descripcion='Bloque B';self.stall.save(update_fields=['numero','descripcion'])
+        self.stall2.numero='3';self.stall2.descripcion='Bloque A';self.stall2.save(update_fields=['numero','descripcion'])
+        order=self.preparado();u,rm=self.driver();entrega=self.aceptar(u,order)
+        puestos=list(EntregaParada.objects.filter(entrega=entrega).order_by('orden').values_list(
+            'pedido_puesto__puesto_id',flat=True))
+        self.assertEqual(puestos,[self.stall2.pk,self.stall.pk])
+        payload=self.client.get('/api/repartidor/inicio/').data['en_curso']
+        self.assertEqual(payload['mercado']['direccion'],self.market.direccion)
+        por_id={p['puesto']['id']:p['puesto'] for p in payload['puestos']}
+        self.assertEqual((por_id[self.stall.pk]['numero'],por_id[self.stall.pk]['referencia']),('20','Bloque B'))
+        self.assertEqual(str(por_id[self.stall.pk]['latitud']),'-12.050000')
     def test_un_repartidor_no_toma_dos_pedidos(self):
         order=self.preparado();u,rm=self.driver();self.aceptar(u,order)
         self.auth(self.user);order2=self.preparado();self.auth(u)
         self.assertEqual(self.post(f'/api/repartidor/pedidos/{order2}/aceptar/',{}).status_code,400)
-    def test_recoger_exige_preparacion_orden_y_propiedad(self):
+    def test_recoger_exige_preparacion_pero_no_bloquea_por_orden(self):
         order=self.preparado();u,rm=self.driver();entrega=self.aceptar(u,order)
         paradas=list(EntregaParada.objects.filter(entrega=entrega).order_by('orden'))
+        PedidoPuesto.objects.filter(pk=paradas[0].pedido_puesto_id).update(estado='en_preparacion')
         self.assertEqual(self.accion(order,'recoger',paradas[0].pedido_puesto_id).status_code,400)
-        PedidoPuesto.objects.filter(pedido_id=order).update(estado='listo')
-        self.assertEqual(self.accion(order,'recoger',paradas[1].pedido_puesto_id).status_code,400)
+        self.assertEqual(self.accion(order,'recoger',paradas[1].pedido_puesto_id).status_code,200)
         self.assertEqual(self.accion(order,'salir').status_code,400)
-        self.recoger_todo(order)
+        PedidoPuesto.objects.filter(pk=paradas[0].pedido_puesto_id).update(estado='listo')
+        self.assertEqual(self.accion(order,'recoger',paradas[0].pedido_puesto_id).status_code,200)
+        self.assertEqual(self.accion(order,'salir').status_code,200)
         otro,_=self.driver('900000091');self.auth(otro)
         self.assertEqual(self.accion(order,'llegue').status_code,404)
     def test_codigo_solo_para_comprador_y_entrega_idempotente(self):
@@ -170,6 +201,8 @@ class RepartoApiTests(TestCase):
     def test_plin_al_recibir_exige_confirmacion_y_codigo_sin_pasarela(self):
         order=self.quoted_order()
         Pedido.objects.filter(pk=order).update(metodo_pago='plin')
+        PedidoPuesto.objects.filter(pedido_id=order).update(estado='listo')
+        Pedido.objects.filter(pk=order).update(estado='listo_para_recojo')
         u,rm=self.driver();entrega=self.aceptar(u,order)
         self.recoger_todo(order)
         url=f'/api/repartidor/pedidos/{order}/entregar/'
@@ -245,12 +278,13 @@ class RepartoApiTests(TestCase):
         quote=Cotizacion.objects.get(pedido_id=order)
         self.assertEqual(self.post(f'/api/pedidos/{order}/cotizaciones/{quote.pk}/aceptar/',{}).status_code,200)
         self.assertEqual(self.pay(order).status_code,200)
-        u,rm=self.driver();entrega=self.aceptar(u,order)
-        self.assertEqual(self.client.get('/api/repartidor/inicio/').data['en_curso']['ganancia_repartidor_centavos'],500)
         for vendedor,puesto in [(self.seller,self.stall),(otro,self.stall2)]:
             self.auth(vendedor);parte=PedidoPuesto.objects.get(pedido_id=order,puesto_id=puesto.pk)
             self.assertEqual(self.client.patch(f'/api/vendedor/pedidos/{parte.pk}/accion/',{'accion':'listo'},format='json').status_code,200)
-            self.auth(u);self.assertEqual(self.accion(order,'recoger',parte.pk).status_code,200)
+        u,rm=self.driver();entrega=self.aceptar(u,order)
+        self.assertEqual(self.client.get('/api/repartidor/inicio/').data['en_curso']['ganancia_repartidor_centavos'],500)
+        for parte in PedidoPuesto.objects.filter(pedido_id=order):
+            self.assertEqual(self.accion(order,'recoger',parte.pk).status_code,200)
         self.assertEqual(self.accion(order,'salir').status_code,200)
         self.assertEqual(self.accion(order,'llegue').status_code,200)
         self.auth(self.user);datos=self.client.get('/api/comprador/pedidos/').data[0]

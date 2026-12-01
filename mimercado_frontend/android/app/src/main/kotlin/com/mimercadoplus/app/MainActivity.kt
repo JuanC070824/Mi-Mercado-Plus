@@ -1,4 +1,4 @@
-package com.example.mimercado_frontend
+package com.mimercadoplus.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -72,11 +72,10 @@ class PedidosApiRepository implements PedidoRepository {
             (data is Map && data['estado'] == 'rechazado')) {
           _intentos.remove((body?['pedido_id'] as num?)?.toInt());
         }
-        throw PedidoException(
-          data is Map && data['detail'] is String
-              ? data['detail'] as String
-              : tr('No pudimos guardar el cambio. Revisa los datos.'),
-        );
+        final mensaje =
+            _mensajeError(data) ??
+            tr('No pudimos guardar el cambio. Revisa los datos.');
+        throw PedidoException(mensaje);
       }
       return data;
     } on PedidoException {
@@ -99,6 +98,19 @@ class PedidosApiRepository implements PedidoRepository {
   Future<void> _guardar(String ruta, Map<String, dynamic> body) async {
     await solicitar('POST', ruta, body: body);
     _cambios.value++;
+  }
+
+  String? _mensajeError(dynamic dato) {
+    if (dato is String && dato.trim().isNotEmpty) return dato;
+    if (dato is List && dato.isNotEmpty) return _mensajeError(dato.first);
+    if (dato is Map) {
+      if (dato['detail'] != null) return _mensajeError(dato['detail']);
+      for (final valor in dato.values) {
+        final mensaje = _mensajeError(valor);
+        if (mensaje != null) return mensaje;
+      }
+    }
+    return null;
   }
 
   Future<Map<String, dynamic>> inicioRepartidor() async {
@@ -253,6 +265,14 @@ class PedidosApiRepository implements PedidoRepository {
       );
     }
     await _guardar('/api/pedidos/$id/cotizaciones/${quote['id']}/aceptar/', {});
+  }
+
+  @override
+  Future<void> cancelarPedido(int id) async {
+    await _guardar('/api/pedidos/$id/cancelar/', {});
+    _datos.remove(id);
+    _vigente = null;
+    _vigenteEn = null;
   }
 
   @override

@@ -26,8 +26,8 @@ class BotonPrincipal extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.azul,
           foregroundColor: AppColors.blanco,
-          disabledBackgroundColor: AppColors.azul,
-          disabledForegroundColor: AppColors.blanco,
+          disabledBackgroundColor: AppColors.divisor,
+          disabledForegroundColor: AppColors.textoSecundario,
           shape: const StadiumBorder(),
         ),
         child: cargando

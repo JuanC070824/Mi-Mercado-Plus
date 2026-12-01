@@ -1,6 +1,4 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/componentes_app.dart';
@@ -11,22 +9,12 @@ import 'package:mimercado_frontend/core/i18n/idioma.dart';
 @visibleForTesting
 Future<bool> Function(Uri) abrirMarcador = launchUrl;
 
-/// En el celular abre el marcador con el número; en la web se copia.
+/// Abre el marcador con el número de la persona.
 Future<void> mostrarLlamar(
   BuildContext context, {
   required String nombre,
   required String celular,
 }) {
-  Future<void> copiar(BuildContext ctx) async {
-    await Clipboard.setData(ClipboardData(text: celular));
-    if (!ctx.mounted) return;
-    Navigator.of(ctx).pop();
-    avisar(
-      context,
-      tr('Copiamos el número. Pégalo en tu teléfono para llamar.'),
-    );
-  }
-
   Future<void> llamar(BuildContext ctx) async {
     var abierto = false;
     try {
@@ -36,7 +24,7 @@ Future<void> mostrarLlamar(
     if (abierto) {
       Navigator.of(ctx).pop();
     } else {
-      await copiar(ctx);
+      avisar(context, tr('No pudimos abrir el marcador del teléfono.'));
     }
   }
 
@@ -65,27 +53,12 @@ Future<void> mostrarLlamar(
       actionsAlignment: MainAxisAlignment.center,
       actionsOverflowDirection: VerticalDirection.down,
       actions: [
-        if (kIsWeb)
-          FilledButton.icon(
-            style: botonPrincipal,
-            icon: const Icon(Icons.copy),
-            label: Text(tr('Copiar número'), style: TextStyle(fontSize: 18)),
-            onPressed: () => copiar(ctx),
-          )
-        else ...[
-          FilledButton.icon(
-            style: botonPrincipal,
-            icon: const Icon(Icons.call),
-            label: Text(tr('Llamar'), style: TextStyle(fontSize: 18)),
-            onPressed: () => llamar(ctx),
-          ),
-          TextButton.icon(
-            style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-            icon: const Icon(Icons.copy),
-            label: Text(tr('Copiar número'), style: TextStyle(fontSize: 18)),
-            onPressed: () => copiar(ctx),
-          ),
-        ],
+        FilledButton.icon(
+          style: botonPrincipal,
+          icon: const Icon(Icons.call),
+          label: Text(tr('Llamar'), style: TextStyle(fontSize: 18)),
+          onPressed: () => llamar(ctx),
+        ),
         TextButton(
           style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
           onPressed: () => Navigator.of(ctx).pop(),
