@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mimercado_frontend/features/casero/widgets/llamar_dialog.dart';
 
@@ -39,28 +38,15 @@ void main() {
     expect(find.text('Llamar a María'), findsNothing);
   });
 
-  testWidgets('si no hay marcador, copia el número y avisa', (tester) async {
-    String? copiado;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copiado = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
+  testWidgets('si no hay marcador muestra el error sin copiar', (tester) async {
     abrirMarcador = (_) async => false;
     await _abrirDialogo(tester);
+    expect(find.text('Copiar número'), findsNothing);
     await tester.tap(find.text('Llamar'));
     await tester.pumpAndSettle();
-    expect(copiado, '900000001');
-    expect(find.textContaining('Copiamos el número'), findsOneWidget);
+    expect(
+      find.text('No pudimos abrir el marcador del teléfono.'),
+      findsOneWidget,
+    );
   });
 }

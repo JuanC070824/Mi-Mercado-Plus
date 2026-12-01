@@ -203,22 +203,6 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
               ),
             ),
           ),
-        OutlinedButton.icon(
-          onPressed: _ocupado || _actualizando || _confirmando ? null : _cargar,
-          icon: const Icon(Icons.refresh),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-          label: Text(
-            _actualizando ? tr('Actualizando…') : tr('Actualizar pedido'),
-            style: const TextStyle(fontSize: 18),
-          ),
-        ),
-        Text(
-          tr(
-            'Se actualiza cada 5 segundos mientras esta pantalla está visible.',
-          ),
-          style: TextStyle(fontSize: 16),
-        ),
-        const SizedBox(height: 12),
         AvisoPagoPedido(datos: _repo.datosDe(p.id)),
         _cliente(p, parte),
         const SizedBox(height: 16),
