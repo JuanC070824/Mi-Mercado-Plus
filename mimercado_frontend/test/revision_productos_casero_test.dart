@@ -343,7 +343,7 @@ void main() {
     tester,
   ) async {
     await _abrir(tester, _Pedidos());
-    expect(find.text('Mensajes con María'), findsOneWidget);
+    expect(find.text('Abrir chat con María'), findsOneWidget);
     expect(find.text('Ya estoy pesando tu pedido'), findsNothing);
   });
 }

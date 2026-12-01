@@ -687,18 +687,10 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
     ),
   );
 
-  Widget _botonChat(Pedido pedido, {bool terminado = false}) =>
-      OutlinedButton.icon(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(double.infinity, 48),
-        ),
-        onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
-        icon: const Icon(Icons.chat_bubble_outline),
-        label: Text(
-          tr(terminado ? 'Ver mensajes del pedido' : 'Mensajes del pedido'),
-          style: const TextStyle(fontSize: 17),
-        ),
-      );
+  Widget _botonChat(Pedido pedido, {bool terminado = false}) => BotonChatPedido(
+    onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
+    texto: tr(terminado ? 'Ver chat del pedido' : 'Abrir chat del pedido'),
+  );
 
   // ------------------------------------------------------------ C8 Calificar
 

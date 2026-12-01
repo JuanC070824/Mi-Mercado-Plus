@@ -276,16 +276,9 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
             ),
           ],
           const SizedBox(height: 10),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              minimumSize: const Size(double.infinity, 48),
-            ),
+          BotonChatPedido(
             onPressed: () => mostrarChatPedido(context, pedidoId: p.id),
-            icon: const Icon(Icons.chat_bubble_outline),
-            label: Text(
-              tr('Mensajes con {0}', [p.clienteNombre.split(' ').first]),
-              style: const TextStyle(fontSize: 17),
-            ),
+            texto: tr('Abrir chat con {0}', [p.clienteNombre.split(' ').first]),
           ),
         ],
       ),

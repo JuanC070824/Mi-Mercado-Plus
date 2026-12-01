@@ -426,16 +426,9 @@ class _RepartidorOperacionesScreenState
     );
   }
 
-  Widget _botonChat(Pedido pedido) => OutlinedButton.icon(
-    style: OutlinedButton.styleFrom(
-      minimumSize: const Size(double.infinity, 48),
-    ),
+  Widget _botonChat(Pedido pedido) => BotonChatPedido(
     onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
-    icon: const Icon(Icons.chat_bubble_outline),
-    label: Text(
-      tr('Mensajes con {0}', [pedido.clienteNombre.split(' ').first]),
-      style: const TextStyle(fontSize: 17),
-    ),
+    texto: tr('Abrir chat con {0}', [pedido.clienteNombre.split(' ').first]),
   );
 
   @override

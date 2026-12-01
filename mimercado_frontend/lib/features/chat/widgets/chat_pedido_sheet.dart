@@ -1,10 +1,45 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 
 import '../../../core/i18n/idioma.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../data/repositories/chat_api_repository.dart';
+
+/// Acceso reconocible y consistente al chat en los tres perfiles.
+class BotonChatPedido extends StatelessWidget {
+  const BotonChatPedido({
+    super.key,
+    required this.texto,
+    required this.onPressed,
+  });
+
+  final String texto;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: texto,
+    child: FilledButton.icon(
+      style: FilledButton.styleFrom(
+        minimumSize: const Size(double.infinity, 56),
+        backgroundColor: AppColors.azul,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      ),
+      onPressed: onPressed,
+      icon: const Icon(CupertinoIcons.chat_bubble_2_fill, size: 27),
+      label: Text(
+        texto,
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+      ),
+    ),
+  );
+}
 
 Future<void> mostrarChatPedido(
   BuildContext context, {
@@ -162,7 +197,11 @@ class _ChatPedidoSheetState extends State<ChatPedidoSheet> {
     padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
     child: Row(
       children: [
-        const Icon(Icons.chat_bubble_outline, color: Colors.white, size: 28),
+        const Icon(
+          CupertinoIcons.chat_bubble_2_fill,
+          color: Colors.white,
+          size: 28,
+        ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
