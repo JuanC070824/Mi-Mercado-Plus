@@ -79,8 +79,10 @@ def aptos_para_reparto(pedidos):
     for pid,parte,estado in PedidoPuesto.objects.filter(pedido_id__in=ids).exclude(
             estado__in=['rechazado','cancelado']).values_list('pedido_id','id','estado'):
         partes[pid][parte]=estado
+    # El repartidor recibe la oferta solo cuando todas las bolsas activas están
+    # listas. Así no acepta un viaje para quedarse esperando en el mercado.
     candidatos=[p for p in pedidos if p.pk in quotes and partes[p.pk]
-                and all(e in ['en_preparacion','listo','recogido'] for e in partes[p.pk].values())]
+                and all(e in ['listo','recogido'] for e in partes[p.pk].values())]
     yape=[p for p in candidatos if p.metodo_pago=='yape']
     if not yape: return candidatos
     quote_ids=[quotes[p.pk].pk for p in yape]
@@ -249,8 +251,8 @@ def recoger(user,pedido_id,parte_id):
     if parada.recogido_en is not None: return
     parte=PedidoPuesto.objects.select_for_update().get(pk=parte_id)
     if parte.estado not in ['listo','recogido']: raise ValidationError('Espera a que el vendedor termine de preparar la bolsa.')
-    anteriores=EntregaParada.objects.filter(entrega_id=entrega.pk,orden__lt=parada.orden,recogido_en__isnull=True)
-    if anteriores.exists(): raise ValidationError('Recoge primero en las paradas anteriores.')
+    # El orden es una guía, no un bloqueo: si una bolsa está lista puede
+    # recogerse aunque otra parada se haya retrasado.
     parte.estado='recogido';parte.save(update_fields=['estado'])
     parada.recogido_en=timezone.now();parada.save(update_fields=['recogido_en'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,pedido_puesto_id=parte.pk,estado='recogido',actor_id=user.pk,

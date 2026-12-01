@@ -7,7 +7,8 @@ import '../widgets/piezas_repartidor.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
-/// Recojo por paradas: solo la parada que toca tiene botón.
+/// Recojo por paradas: cualquier bolsa lista puede recogerse sin bloquear las
+/// demás. El número de parada se conserva como orden sugerido.
 class RepartidorRutaView extends StatelessWidget {
   const RepartidorRutaView({
     super.key,
@@ -32,10 +33,6 @@ class RepartidorRutaView extends StatelessWidget {
     final recogidos = partes
         .where((x) => x.estado == EstadoPedidoPuesto.recogido)
         .length;
-    final siguiente = partes
-        .where((x) => x.estado != EstadoPedidoPuesto.recogido)
-        .firstOrNull
-        ?.id;
     final faltan = partes.length - recogidos;
     final listo = partes.isNotEmpty && faltan == 0;
     return Column(
@@ -80,7 +77,7 @@ class RepartidorRutaView extends StatelessWidget {
         for (final pp in partes)
           _Parada(
             parte: pp,
-            habilitada: pp.id == siguiente,
+            habilitada: pp.estado == EstadoPedidoPuesto.listo,
             ocupado: ocupado,
             alRecoger: () => alRecoger(pp),
           ),

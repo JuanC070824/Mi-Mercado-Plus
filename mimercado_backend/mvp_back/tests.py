@@ -9,7 +9,7 @@ from django.contrib.auth.hashers import make_password,check_password
 from django.utils import timezone
 from rest_framework.test import APIClient
 from .models import (Usuario,UsuarioRol,Rol,Mercado,Categoria,Puesto,Producto,UnidadMedida,
-    Pedido,PedidoDetalle,Carrito,CarritoItem,Cotizacion,Pago,Direccion)
+    Pedido,PedidoPuesto,PedidoDetalle,Carrito,CarritoItem,Cotizacion,Pago,Direccion)
 from .authentication import issue_token
 from .money import line_total,cents
 from .payments import RejectedPayment,UncertainPayment,provider_charge
@@ -468,26 +468,30 @@ class ApiTests(TestCase):
         sin_repartidor=self.client.get('/api/vendedor/pedidos/')
         self.assertEqual(sin_repartidor.status_code,200,sin_repartidor.data)
         self.assertIsNone(next(p for p in sin_repartidor.data if p['id']==order)['logistica'])
+        detalle=PedidoDetalle.objects.get(pedido_puesto__pedido_id=order,producto_id=self.p1.pk)
+        parte=detalle.pedido_puesto
+        url=f'/api/vendedor/pedidos/{parte.pk}/accion/'
+        self.assertEqual(self.client.patch(url,{'accion':'entregar'},format='json').status_code,400)
+        self.assertEqual(self.client.patch(url,{'accion':'listo'},format='json').status_code,200)
+        PedidoPuesto.objects.filter(pedido_id=order).exclude(pk=parte.pk).update(estado='listo')
+        Pedido.objects.filter(pk=order).update(estado='listo_para_recojo')
         from .models import RepartidorMercado
         from .operaciones import aceptar_reparto
         driver=Usuario.objects.create(nombres='Repartidor',celular='900000088',password_hash='x')
         UsuarioRol.objects.create(usuario_id=driver.pk,rol_codigo='repartidor')
         RepartidorMercado.objects.create(repartidor=driver,mercado=self.market,movilidad='a_pie',autorizado=True,disponible=True)
         aceptar_reparto(driver,order)
-        detalle=PedidoDetalle.objects.get(pedido_puesto__pedido_id=order,producto_id=self.p1.pk)
-        parte=detalle.pedido_puesto
         self.client.credentials(HTTP_AUTHORIZATION='Bearer '+issue_token(self.seller))
         con_repartidor=self.client.get('/api/vendedor/pedidos/')
         payload=next(p for p in con_repartidor.data if p['id']==order)
         self.assertEqual(payload['logistica']['repartidor']['nombre'],'Repartidor')
         self.assertEqual(payload['logistica']['turno_pedido_puesto_id'],parte.pk)
         self.assertEqual(payload['logistica']['turno_orden'],1)
-        url=f'/api/vendedor/pedidos/{parte.pk}/accion/'
-        response=self.client.patch(url,{'accion':'entregar'},format='json')
-        self.assertEqual(response.status_code,400,response.data)
-        self.assertEqual(self.client.patch(url,{'accion':'listo'},format='json').status_code,200)
+        self.assertIn(parte.pk,payload['logistica']['puestos_habilitados_recojo'])
         self.assertEqual(self.client.patch(url,{'accion':'entregar'},format='json').status_code,200)
         parte.refresh_from_db()
         self.assertEqual(parte.estado,'recogido')
         self.assertNotEqual(Pedido.objects.get(pk=order).estado,'entregado')
-        self.assertEqual(self.client.patch(url,{'accion':'entregar'},format='json').status_code,400)
+        repetida=self.client.patch(url,{'accion':'entregar'},format='json')
+        self.assertEqual(repetida.status_code,200,repetida.data)
+        self.assertTrue(repetida.data['ya_registrado'])

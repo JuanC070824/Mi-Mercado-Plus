@@ -587,6 +587,7 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
         logistica=None
         if entrega:
             rm=entrega.repartidor_mercado
+            disponibles=[fila['pedido_puesto_id'] for fila in ruta if fila['recogido_en'] is None]
             logistica={
                 'estado':entrega.estado,
                 'repartidor':{
@@ -597,6 +598,7 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
                 },
                 'turno_pedido_puesto_id':siguiente['pedido_puesto_id'] if siguiente else None,
                 'turno_orden':siguiente['orden'] if siguiente else None,
+                'puestos_habilitados_recojo':disponibles,
             }
         partes=[{
             'id':parte.pk,'puesto':puesto_payload(parte.puesto),
@@ -654,6 +656,10 @@ class VendedorPedidoAccionView(APIView):
         if parte is None:raise NotFound('Pedido no encontrado para tu puesto.')
         data=validated(s.AccionPedidoPuestoSerializer,request.data)
         accion=data['accion']
+        # Vendedor y repartidor pueden confirmar casi al mismo tiempo. Si el
+        # repartidor ya registró el recojo, la segunda confirmación es éxito.
+        if accion=='entregar' and parte.estado=='recogido':
+            return Response({'id':parte.pk,'estado':parte.estado,'ya_registrado':True})
         permitidos={
             'aceptar':({'pendiente'},'aceptado'),
             'rechazar':({'pendiente','aceptado','pesando'},'rechazado'),

@@ -341,8 +341,9 @@ void main() {
             'movilidad': 'moto',
             'placa': 'ABC-123',
           },
-          'turno_pedido_puesto_id': 10,
-          'turno_orden': 1,
+          'turno_pedido_puesto_id': 99,
+          'turno_orden': 2,
+          'puestos_habilitados_recojo': [10, 99],
         };
       await _abrir(tester, repo);
       await _ver(

@@ -213,10 +213,12 @@ void main() {
       semantica.dispose();
     },
   );
-  testWidgets('recojo exige orden y preparación, y solicita confirmación', (
+  testWidgets('permite recoger cualquier bolsa lista y solicita confirmación', (
     tester,
   ) async {
-    final repo = _Repo(inicioRepartoJson(actual: pedidoRepartoJson()));
+    final repo = _Repo(
+      inicioRepartoJson(actual: pedidoRepartoJson(estados: ['listo', 'listo'])),
+    );
     await _abrir(
       tester,
       RepartidorOperacionesScreen(
@@ -231,17 +233,17 @@ void main() {
           find.widgetWithText(FilledButton, 'Recogí la bolsa'),
         )
         .toList();
-    // Solo la parada que toca tiene botón.
-    expect(botones, hasLength(1));
-    expect(botones.first.onPressed, isNotNull);
-    await tester.tap(find.text('Recogí la bolsa').first);
+    // Ambas bolsas listas pueden recogerse aunque se visite primero la segunda.
+    expect(botones, hasLength(2));
+    expect(botones.every((b) => b.onPressed != null), isTrue);
+    await tester.tap(find.text('Recogí la bolsa').last);
     await tester.pumpAndSettle();
     expect(repo.recojos, 0);
     await tester.tap(find.text('Sí, confirmar'));
     await tester.pumpAndSettle();
     expect(repo.recojos, 1);
     expect(find.text('Recogida'), findsOneWidget);
-    expect(find.text('Espera a que el casero la tenga lista.'), findsOneWidget);
+    expect(find.text('Recogí la bolsa'), findsOneWidget);
     await _ver(tester, find.text('Ir a entregar'));
     expect(_boton(tester, 'Ir a entregar').onPressed, isNull);
     expect(find.textContaining('MM-interno'), findsNothing);

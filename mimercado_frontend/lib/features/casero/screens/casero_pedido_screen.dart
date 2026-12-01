@@ -683,13 +683,19 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
     final nombreRepartidor = repartidor?['nombre']?.toString().trim() ?? '';
     final turnoParte = (logistica?['turno_pedido_puesto_id'] as num?)?.toInt();
     final turnoOrden = (logistica?['turno_orden'] as num?)?.toInt();
-    final esTurno = logistica != null && turnoParte == parte.id;
-    final puedeEntregar = !controlaTurno || esTurno;
+    final habilitadosRaw = logistica?['puestos_habilitados_recojo'];
+    final habilitados = habilitadosRaw is List
+        ? habilitadosRaw.whereType<num>().map((id) => id.toInt()).toSet()
+        : null;
+    final puedeEntregar =
+        !controlaTurno ||
+        (logistica != null &&
+            (habilitados?.contains(parte.id) ?? turnoParte == parte.id));
     return [
       _estadoRecojoVendedor(
         parte: parte,
         controlaTurno: controlaTurno,
-        esTurno: esTurno,
+        esTurno: puedeEntregar,
         nombreRepartidor: nombreRepartidor,
         movilidad: repartidor?['movilidad']?.toString(),
         placa: repartidor?['placa']?.toString(),
