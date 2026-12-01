@@ -15,6 +15,7 @@ from .models import (Usuario, UsuarioRol, RepartidorMercado, Mercado, Pedido, Pe
                      Cotizacion, Pago, Entrega, EntregaParada, HistorialEstado, Mensaje)
 from .money import cents
 from .authentication import tiene_rol
+from .notificaciones import notificar_usuarios
 
 VIGENTES = ['asignada', 'aceptada', 'en_recojo', 'en_camino']
 
@@ -279,6 +280,11 @@ def salir(user,pedido_id):
     entrega.estado='en_camino';entrega.salida_en=timezone.now();entrega.save(update_fields=['estado','salida_en'])
     pedido.estado='en_camino';pedido.save(update_fields=['estado'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado='en_camino',actor_id=user.pk,observacion='Tu pedido va en camino.')
+    comprador_id=pedido.comprador_id
+    transaction.on_commit(lambda: notificar_usuarios(
+        [comprador_id], 'Tu pedido va en camino',
+        'El repartidor ya salió del mercado hacia tu dirección.',
+        'pedido_en_camino', pedido_id=pedido.pk, ruta='/pedido'))
 
 @transaction.atomic
 def avisar_cliente(user,pedido_id,tipo):
@@ -289,6 +295,12 @@ def avisar_cliente(user,pedido_id,tipo):
     if Mensaje.objects.filter(pedido_id=pedido.pk,remitente_id=user.pk,texto=texto).exists(): return
     Mensaje.objects.create(pedido_id=pedido.pk,remitente_id=user.pk,destinatario_id=pedido.comprador_id,texto=texto)
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado=pedido.estado,actor_id=user.pk,observacion=texto)
+    if tipo=='llegue':
+        comprador_id=pedido.comprador_id
+        transaction.on_commit(lambda: notificar_usuarios(
+            [comprador_id], 'Tu repartidor llegó',
+            'Ya está en la dirección de entrega.', 'repartidor_llego',
+            pedido_id=pedido.pk, ruta='/pedido', sonido=True))
 
 @transaction.atomic
 def completar(user,pedido_id,codigo,efectivo_confirmado):

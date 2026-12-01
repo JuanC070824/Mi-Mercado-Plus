@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Silueta monocroma del puesto de MiMercado+. Android colorea el ícono. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M5,3 L19,3 L22,9 L2,9 Z M3,10 L6,10 L6,13 L3,13 Z M7,10 L10,10 L10,13 L7,13 Z M11,10 L14,10 L14,13 L11,13 Z M15,10 L18,10 L18,13 L15,13 Z M19,10 L22,10 L22,13 L19,13 Z M4,14 L20,14 L20,18 L4,18 Z M6,18 L8,18 L8,22 L6,22 Z M16,18 L18,18 L18,22 L16,22 Z" />
+</vector>

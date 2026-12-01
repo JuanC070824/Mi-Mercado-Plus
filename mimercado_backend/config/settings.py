@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'mvp_back',
+    'push_notifications',
 ]
 
 MIDDLEWARE = [

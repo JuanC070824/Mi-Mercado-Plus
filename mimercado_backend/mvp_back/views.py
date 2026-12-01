@@ -23,6 +23,7 @@ from .services import (put_item, guardar_item, cart_payload, change_item, checko
 from .payments import pay_order
 from .money import cents
 from .finanzas import pagos_confirmados
+from .notificaciones import notificar_usuarios
 from .dni import (consultar_dni, firmar_consulta, leer_consulta,
                   DniNoEncontrado, DniServicioNoDisponible)
 
@@ -685,8 +686,24 @@ class VendedorPedidoAccionView(APIView):
             estado=destino,actor_id=request.user.pk,observacion=f'El puesto marcó el pedido como {destino}.')
         activas=PedidoPuesto.objects.filter(pedido_id=parte.pedido_id).exclude(estado__in=['rechazado','cancelado'])
         pedido=parte.pedido
-        if not activas.exists():pedido.estado='cancelado'
-        elif accion=='listo' and not activas.exclude(estado='listo').exists():pedido.estado='listo_para_recojo'
+        if not activas.exists():
+            pedido.estado='cancelado'
+            comprador_id=pedido.comprador_id
+            transaction.on_commit(lambda: notificar_usuarios(
+                [comprador_id], 'Pedido cancelado',
+                'Ningún puesto pudo preparar tu pedido.', 'pedido_cancelado',
+                pedido_id=pedido.pk, ruta='/pedido'))
+        elif accion=='listo' and not activas.exclude(estado='listo').exists():
+            pedido.estado='listo_para_recojo'
+            repartidores=list(RepartidorMercado.objects.filter(
+                mercado_id=pedido.mercado_id, autorizado=True, disponible=True,
+                fin_en__isnull=True, repartidor__estado='activo',
+            ).values_list('repartidor_id',flat=True).distinct())
+            transaction.on_commit(lambda: notificar_usuarios(
+                repartidores, 'Nueva entrega disponible',
+                f'Hay un pedido listo en {pedido.mercado.nombre}.',
+                'entrega_disponible', pedido_id=pedido.pk,
+                ruta='/repartidor/inicio', sonido=True))
         elif accion=='entregar':
             from .models import Entrega
             entrega=Entrega.objects.filter(pedido_id=parte.pedido_id,estado__in=['aceptada','en_recojo']).first()
@@ -774,6 +791,11 @@ class VendedorCotizacionView(APIView):
         if set(activas.values_list('id',flat=True))==cotizadas:
             quote.estado='enviada';quote.save(update_fields=['estado'])
             Pedido.objects.filter(pk=parte.pedido_id).update(estado='esperando_confirmacion')
+            comprador_id=parte.pedido.comprador_id
+            transaction.on_commit(lambda: notificar_usuarios(
+                [comprador_id], 'Precio final listo',
+                'Tus vendedores terminaron de pesar. Revisa el precio final.',
+                'precio_final', pedido_id=parte.pedido_id, ruta='/pedido'))
         return Response({'id':quote.pk,'estado':quote.estado},status=201)
 
 class CarritoView(APIView):

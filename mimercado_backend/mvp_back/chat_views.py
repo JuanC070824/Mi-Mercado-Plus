@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from .models import Entrega, HistorialEstado, Mensaje, Pedido, PedidoPuesto
+from .notificaciones import notificar_usuarios
 
 
 FINALES = ['entregado', 'cancelado']
@@ -179,6 +180,19 @@ class PedidoChatView(APIView):
             destinatario_id=destinatario_id,
             texto=texto,
         )
+        destinatario = destinatario_id
+        remitente = _nombre(request.user)
+        tipo_destinatario = next(
+            c['tipo'] for c in contactos if c['usuario'].pk == destinatario_id)
+        ruta = (
+            f'/casero/inicio/pedido/{pedido.pk}' if tipo_destinatario == 'vendedor'
+            else '/repartidor/ruta' if tipo_destinatario == 'repartidor'
+            else '/pedido'
+        )
+        transaction.on_commit(lambda: notificar_usuarios(
+            [destinatario], f'Nuevo mensaje de {remitente}',
+            'Abre MiMercado+ para leerlo.',
+            'mensaje_chat', pedido_id=pedido.pk, ruta=ruta))
         return Response({
             'id': mensaje.pk,
             'texto': mensaje.texto,

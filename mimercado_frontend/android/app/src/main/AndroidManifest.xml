@@ -2,12 +2,23 @@
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
 <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Búsqueda por voz (speech_to_text). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
     <application
         android:label="MiMercado"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
+        <!-- FCM usa la silueta de MiMercado+ y la paleta azul por defecto. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/mimercado_azul" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="mimercado_silenciosas_v1" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

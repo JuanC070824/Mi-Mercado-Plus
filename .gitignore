@@ -60,6 +60,9 @@ __pycache__/
 *.pem
 *.apk
 
+# Configuración Firebase local (cada integrante la descarga desde Firebase).
+**/android/app/google-services.json
+
 
 # Archivos estáticos generados por collectstatic (Render)
 mimercado_backend/staticfiles/
