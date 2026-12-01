@@ -131,6 +131,10 @@ class RecuperarView(APIView):
     throttle_classes=[ScopedRateThrottle]
     throttle_scope='recuperar'
     def post(self,request):
+        if settings.RECUPERACION_MODO == 'disabled':
+            return Response({
+                'detail':'La recuperación automática se agregará próximamente. Comunícate con soporte.'
+            },status=503)
         data=validated(s.RecuperarSerializer,request.data)
         user=Usuario.objects.filter(celular=data['celular'],estado='activo').first()
         try:
@@ -155,6 +159,10 @@ class RestablecerView(APIView):
     throttle_classes=[ScopedRateThrottle]
     throttle_scope='recuperar'
     def post(self,request):
+        if settings.RECUPERACION_MODO == 'disabled':
+            return Response({
+                'detail':'La recuperación automática se agregará próximamente. Comunícate con soporte.'
+            },status=503)
         data=validated(s.RestablecerSerializer,request.data)
         user=Usuario.objects.filter(celular=data['celular'],estado='activo').first()
         if user is None or not recuperacion.codigo_valido(user,data['codigo']):
