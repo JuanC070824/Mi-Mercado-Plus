@@ -16,7 +16,7 @@ from .models import (Usuario, UsuarioRol, Producto, Mercado, Puesto, Direccion,
                      Pedido, PedidoPuesto, PedidoDetalle, Cotizacion,
                      CotizacionPuesto, CotizacionDetalle, RepartidorMercado,
                      Categoria, UnidadMedida, HistorialEstado, EntregaParada, HorarioPuesto,
-                     Carrito, CarritoItem, ResenaPuesto)
+                     Carrito, CarritoItem, ResenaPuesto, Entrega)
 from .authentication import issue_token, tiene_rol
 from .services import (put_item, guardar_item, cart_payload, change_item, checkout, require_buyer, accept_quote,
                        quote_total, lock_user)
@@ -535,8 +535,17 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
     if not pedidos: return []
     ids=[p.pk for p in pedidos]
     prefetch_related_objects(pedidos,'comprador')
-    paradas={fila['pedido_puesto_id']:fila['orden'] for fila in
-             EntregaParada.objects.filter(pedido_id__in=ids).order_by('id').values('pedido_puesto_id','orden')}
+    entregas={}
+    for entrega in Entrega.objects.filter(
+            pedido_id__in=ids,estado__in=['aceptada','en_recojo','en_camino']).select_related(
+            'repartidor_mercado__repartidor').order_by('pedido_id','-id'):
+        entregas.setdefault(entrega.pedido_id,entrega)
+    paradas_por_entrega=defaultdict(list)
+    for fila in EntregaParada.objects.filter(
+            pedido_id__in=ids).order_by(
+            'entrega_id','orden').values('entrega_id','pedido_puesto_id','orden','recogido_en'):
+        paradas_por_entrega[fila['entrega_id']].append(fila)
+    paradas={fila['pedido_puesto_id']:fila['orden'] for filas in paradas_por_entrega.values() for fila in filas}
     if partes_por_pedido is None:
         partes_por_pedido=partes_de_pedidos(ids)
     detalles_por_parte=defaultdict(list)
@@ -572,6 +581,23 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
 
     resultado=[]
     for pedido in pedidos:
+        entrega=entregas.get(pedido.pk)
+        ruta=paradas_por_entrega.get(entrega.pk,[]) if entrega else []
+        siguiente=next((fila for fila in ruta if fila['recogido_en'] is None),None)
+        logistica=None
+        if entrega:
+            rm=entrega.repartidor_mercado
+            logistica={
+                'estado':entrega.estado,
+                'repartidor':{
+                    'nombre':' '.join(filter(None,[rm.repartidor.nombres,rm.repartidor.apellido_paterno])),
+                    'celular':rm.repartidor.celular,
+                    'movilidad':rm.movilidad,
+                    'placa':rm.placa,
+                },
+                'turno_pedido_puesto_id':siguiente['pedido_puesto_id'] if siguiente else None,
+                'turno_orden':siguiente['orden'] if siguiente else None,
+            }
         partes=[{
             'id':parte.pk,'puesto':puesto_payload(parte.puesto),
             'codigo_bolsa':parte.codigo_bolsa,'estado':parte.estado,
@@ -599,6 +625,7 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
             'puestos':partes,'costo_envio_centavos':cents(quote.costo_envio if quote else 0),
             'historial':historial_por_pedido[pedido.pk],'codigo_entrega':'','cotizacion':cotizacion,
             'creado_en':pedido.creado_en,'programado_para':pedido.programado_para,
+            'logistica':logistica,
         })
     return resultado
 

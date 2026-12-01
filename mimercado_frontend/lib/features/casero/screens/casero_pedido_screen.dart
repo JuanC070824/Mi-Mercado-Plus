@@ -670,12 +670,30 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
         items.isNotEmpty &&
         items.every((i) => _enBolsa.contains(i.pedidoDetalleId));
     final bloqueado = _ocupado || _actualizando || _confirmando;
+    final datosPedido = _repo.datosDe(p.id);
+    final controlaTurno = datosPedido.containsKey('logistica');
+    final logisticaRaw = datosPedido['logistica'];
+    final logistica = logisticaRaw is Map
+        ? Map<String, dynamic>.from(logisticaRaw)
+        : null;
+    final repartidorRaw = logistica?['repartidor'];
+    final repartidor = repartidorRaw is Map
+        ? Map<String, dynamic>.from(repartidorRaw)
+        : null;
+    final nombreRepartidor = repartidor?['nombre']?.toString().trim() ?? '';
+    final turnoParte = (logistica?['turno_pedido_puesto_id'] as num?)?.toInt();
+    final turnoOrden = (logistica?['turno_orden'] as num?)?.toInt();
+    final esTurno = logistica != null && turnoParte == parte.id;
+    final puedeEntregar = !controlaTurno || esTurno;
     return [
-      EtiquetaEstado(
-        texto: tr(
-          'Espera al repartidor y comprueba que la bolsa sea para este cliente antes de entregarla.',
-        ),
-        icono: Icons.delivery_dining,
+      _estadoRecojoVendedor(
+        parte: parte,
+        controlaTurno: controlaTurno,
+        esTurno: esTurno,
+        nombreRepartidor: nombreRepartidor,
+        movilidad: repartidor?['movilidad']?.toString(),
+        placa: repartidor?['placa']?.toString(),
+        turnoOrden: turnoOrden,
       ),
       const SizedBox(height: 12),
       SeguimientoPuestoCasero(estado: parte.estado),
@@ -718,7 +736,7 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
       const SizedBox(height: 16),
       FilledButton(
         style: _estiloAccion,
-        onPressed: completo && !bloqueado
+        onPressed: completo && puedeEntregar && !bloqueado
             ? () => _confirmarAccion(parte, entregar: true)
             : null,
         child: Text(
@@ -727,7 +745,72 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
           style: const TextStyle(fontSize: 20),
         ),
       ),
+      if (completo && !puedeEntregar) ...[
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'El botón se habilitará automáticamente cuando el repartidor llegue al turno de tu puesto.',
+          ),
+          style: const TextStyle(
+            fontSize: 17,
+            color: AppColors.textoSecundario,
+          ),
+        ),
+      ],
     ];
+  }
+
+  Widget _estadoRecojoVendedor({
+    required PedidoPuesto parte,
+    required bool controlaTurno,
+    required bool esTurno,
+    required String nombreRepartidor,
+    required String? movilidad,
+    required String? placa,
+    required int? turnoOrden,
+  }) {
+    if (!controlaTurno) {
+      return EtiquetaEstado(
+        texto: tr(
+          'Espera al repartidor y comprueba que la bolsa sea para este cliente antes de entregarla.',
+        ),
+        icono: Icons.delivery_dining,
+      );
+    }
+    if (nombreRepartidor.isEmpty) {
+      return EtiquetaEstado(
+        texto: tr(
+          'Todavía no hay un repartidor asignado. Conserva la bolsa lista; te avisaremos cuando alguien acepte el pedido.',
+        ),
+        icono: Icons.person_search_outlined,
+        tipo: TipoEstado.aviso,
+      );
+    }
+    final datosVehiculo = [
+      if ((movilidad ?? '').trim().isNotEmpty) movilidad!.replaceAll('_', ' '),
+      if ((placa ?? '').trim().isNotEmpty) placa!.trim(),
+    ].join(' · ');
+    if (esTurno) {
+      return EtiquetaEstado(
+        texto: tr('{0} ya puede recoger en tu puesto{1}.', [
+          nombreRepartidor,
+          datosVehiculo.isEmpty ? '' : ' · $datosVehiculo',
+        ]),
+        icono: Icons.delivery_dining,
+        tipo: TipoEstado.exito,
+      );
+    }
+    final ubicacion = turnoOrden == null
+        ? tr('otra parada')
+        : tr('la parada {0}', [turnoOrden]);
+    return EtiquetaEstado(
+      texto: tr(
+        '{0} está recogiendo en {1}. Tu puesto es la parada {2}; espera tu turno antes de entregar la bolsa.',
+        [nombreRepartidor, ubicacion, parte.parada],
+      ),
+      icono: Icons.route_outlined,
+      tipo: TipoEstado.info,
+    );
   }
 
   List<Widget> _esperandoCliente(Pedido p, PedidoPuesto parte) {

@@ -464,6 +464,10 @@ class ApiTests(TestCase):
     def test_vendedor_entrega_bolsa_sin_marcar_entrega_al_cliente(self):
         order=self.quoted_order()
         self.assertEqual(self.pay(order).status_code,200)
+        self.client.credentials(HTTP_AUTHORIZATION='Bearer '+issue_token(self.seller))
+        sin_repartidor=self.client.get('/api/vendedor/pedidos/')
+        self.assertEqual(sin_repartidor.status_code,200,sin_repartidor.data)
+        self.assertIsNone(next(p for p in sin_repartidor.data if p['id']==order)['logistica'])
         from .models import RepartidorMercado
         from .operaciones import aceptar_reparto
         driver=Usuario.objects.create(nombres='Repartidor',celular='900000088',password_hash='x')
@@ -473,6 +477,11 @@ class ApiTests(TestCase):
         detalle=PedidoDetalle.objects.get(pedido_puesto__pedido_id=order,producto_id=self.p1.pk)
         parte=detalle.pedido_puesto
         self.client.credentials(HTTP_AUTHORIZATION='Bearer '+issue_token(self.seller))
+        con_repartidor=self.client.get('/api/vendedor/pedidos/')
+        payload=next(p for p in con_repartidor.data if p['id']==order)
+        self.assertEqual(payload['logistica']['repartidor']['nombre'],'Repartidor')
+        self.assertEqual(payload['logistica']['turno_pedido_puesto_id'],parte.pk)
+        self.assertEqual(payload['logistica']['turno_orden'],1)
         url=f'/api/vendedor/pedidos/{parte.pk}/accion/'
         response=self.client.patch(url,{'accion':'entregar'},format='json')
         self.assertEqual(response.status_code,400,response.data)

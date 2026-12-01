@@ -72,14 +72,9 @@ class PedidosApiRepository implements PedidoRepository {
             (data is Map && data['estado'] == 'rechazado')) {
           _intentos.remove((body?['pedido_id'] as num?)?.toInt());
         }
-        final mensaje = switch (data) {
-          List<dynamic> d when d.isNotEmpty => d.first.toString(),
-          Map<dynamic, dynamic> d when d['detail'] != null =>
-            d['detail'].toString(),
-          Map<dynamic, dynamic> d when d.values.isNotEmpty =>
-            d.values.first.toString(),
-          _ => tr('No pudimos guardar el cambio. Revisa los datos.'),
-        };
+        final mensaje =
+            _mensajeError(data) ??
+            tr('No pudimos guardar el cambio. Revisa los datos.');
         throw PedidoException(mensaje);
       }
       return data;
@@ -103,6 +98,19 @@ class PedidosApiRepository implements PedidoRepository {
   Future<void> _guardar(String ruta, Map<String, dynamic> body) async {
     await solicitar('POST', ruta, body: body);
     _cambios.value++;
+  }
+
+  String? _mensajeError(dynamic dato) {
+    if (dato is String && dato.trim().isNotEmpty) return dato;
+    if (dato is List && dato.isNotEmpty) return _mensajeError(dato.first);
+    if (dato is Map) {
+      if (dato['detail'] != null) return _mensajeError(dato['detail']);
+      for (final valor in dato.values) {
+        final mensaje = _mensajeError(valor);
+        if (mensaje != null) return mensaje;
+      }
+    }
+    return null;
   }
 
   Future<Map<String, dynamic>> inicioRepartidor() async {

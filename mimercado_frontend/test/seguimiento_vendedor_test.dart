@@ -24,9 +24,16 @@ class _Pedidos extends PedidosVendedorApiRepository {
   bool fallarGuardado = false;
   bool fallarCarga = false;
   Completer<void>? pendiente;
+  bool incluirLogistica = false;
+  Map<String, dynamic>? logistica;
 
   @override
   ValueNotifier<int> get cambios => notificador;
+
+  @override
+  Map<String, dynamic> datosDe(int id) => incluirLogistica
+      ? <String, dynamic>{'logistica': logistica}
+      : const <String, dynamic>{};
 
   @override
   Future<List<Pedido>> pedidosDePuesto(int puestoId) async {
@@ -298,6 +305,95 @@ void main() {
       isNull,
     );
   });
+  testWidgets('sin repartidor mantiene deshabilitada la entrega', (
+    tester,
+  ) async {
+    final repo = _Pedidos()
+      ..estado = EstadoPedidoPuesto.listo
+      ..incluirLogistica = true;
+    await _abrir(tester, repo);
+    await _tocar(tester, find.byType(CheckboxListTile));
+    await _ver(
+      tester,
+      find.textContaining('Todavía no hay un repartidor asignado'),
+    );
+    await _ver(tester, find.text('Ya se lo entregué'));
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Ya se lo entregué'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
+  testWidgets(
+    'muestra al repartidor y habilita solo durante el turno del puesto',
+    (tester) async {
+      final repo = _Pedidos()
+        ..estado = EstadoPedidoPuesto.listo
+        ..incluirLogistica = true
+        ..logistica = {
+          'estado': 'en_recojo',
+          'repartidor': {
+            'nombre': 'Carlos Quispe',
+            'celular': '900000099',
+            'movilidad': 'moto',
+            'placa': 'ABC-123',
+          },
+          'turno_pedido_puesto_id': 10,
+          'turno_orden': 1,
+        };
+      await _abrir(tester, repo);
+      await _ver(
+        tester,
+        find.textContaining('Carlos Quispe ya puede recoger en tu puesto'),
+      );
+      expect(find.textContaining('moto · ABC-123'), findsOneWidget);
+      await _tocar(tester, find.byType(CheckboxListTile));
+      expect(
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, 'Ya se lo entregué'),
+            )
+            .onPressed,
+        isNotNull,
+      );
+    },
+  );
+  testWidgets('muestra la parada actual y bloquea mientras espera su turno', (
+    tester,
+  ) async {
+    final repo = _Pedidos()
+      ..estado = EstadoPedidoPuesto.listo
+      ..incluirLogistica = true
+      ..logistica = {
+        'estado': 'en_recojo',
+        'repartidor': {
+          'nombre': 'Carlos Quispe',
+          'celular': '900000099',
+          'movilidad': 'moto',
+          'placa': 'ABC-123',
+        },
+        'turno_pedido_puesto_id': 99,
+        'turno_orden': 2,
+      };
+    await _abrir(tester, repo);
+    await _ver(
+      tester,
+      find.textContaining('Carlos Quispe está recogiendo en la parada 2'),
+    );
+    await _tocar(tester, find.byType(CheckboxListTile));
+    await _ver(tester, find.text('Ya se lo entregué'));
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Ya se lo entregué'),
+          )
+          .onPressed,
+      isNull,
+    );
+  });
   testWidgets(
     'seguimiento y confirmaciones se recorren a 320 px y letra 200%',
     (tester) async {
@@ -313,4 +409,3 @@ void main() {
     },
   );
 }
-

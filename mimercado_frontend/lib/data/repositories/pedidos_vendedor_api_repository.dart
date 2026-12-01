@@ -248,13 +248,8 @@ class PedidosVendedorApiRepository {
       );
       final decoded = jsonDecode(res.body);
       if (res.statusCode < 200 || res.statusCode >= 300) {
-        final d = decoded is Map<String, dynamic>
-            ? decoded
-            : <String, dynamic>{};
         throw PedidoException(
-          d['detail']?.toString() ??
-              d.values.firstOrNull?.toString() ??
-              tr('No pudimos actualizar el pedido.'),
+          _mensajeError(decoded) ?? tr('No pudimos actualizar el pedido.'),
         );
       }
       return decoded;
@@ -265,5 +260,18 @@ class PedidosVendedorApiRepository {
     } catch (_) {
       throw PedidoException(tr('No pudimos conectarnos con MiMercado+.'));
     }
+  }
+
+  String? _mensajeError(dynamic dato) {
+    if (dato is String && dato.trim().isNotEmpty) return dato;
+    if (dato is List && dato.isNotEmpty) return _mensajeError(dato.first);
+    if (dato is Map) {
+      if (dato['detail'] != null) return _mensajeError(dato['detail']);
+      for (final valor in dato.values) {
+        final mensaje = _mensajeError(valor);
+        if (mensaje != null) return mensaje;
+      }
+    }
+    return null;
   }
 }
