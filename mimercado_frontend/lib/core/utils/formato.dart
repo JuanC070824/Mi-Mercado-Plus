@@ -15,21 +15,29 @@ String cantidadConUnidad(double cantidad, UnidadMedida unidad) {
   return '$numero $simbolo';
 }
 
-/// "10:05".
-String horaCorta(DateTime h) =>
-    '${h.hour.toString().padLeft(2, '0')}:${h.minute.toString().padLeft(2, '0')}';
+/// Convierte una fecha del servidor a la zona horaria configurada por la
+/// persona en su dispositivo. En Perú, normalmente será UTC-5.
+DateTime fechaHoraLocal(DateTime fecha) => fecha.toLocal();
+
+/// "10:05", usando la hora local del dispositivo.
+String horaCorta(DateTime h) {
+  final local = fechaHoraLocal(h);
+  return '${local.hour.toString().padLeft(2, '0')}:'
+      '${local.minute.toString().padLeft(2, '0')}';
+}
 
 /// "Hoy 10:05", "Ayer 18:40" o "09/10 12:40".
 String fechaCorta(DateTime h, {DateTime? ahora}) {
-  final hoy = ahora ?? DateTime.now();
-  final dia = DateTime(h.year, h.month, h.day);
+  final local = fechaHoraLocal(h);
+  final hoy = fechaHoraLocal(ahora ?? DateTime.now());
+  final dia = DateTime(local.year, local.month, local.day);
   final diferencia = DateTime(
     hoy.year,
     hoy.month,
     hoy.day,
   ).difference(dia).inDays;
-  if (diferencia == 0) return tr('Hoy {0}', [horaCorta(h)]);
-  if (diferencia == 1) return tr('Ayer {0}', [horaCorta(h)]);
-  return '${h.day.toString().padLeft(2, '0')}/${h.month.toString().padLeft(2, '0')} '
-      '${horaCorta(h)}';
+  if (diferencia == 0) return tr('Hoy {0}', [horaCorta(local)]);
+  if (diferencia == 1) return tr('Ayer {0}', [horaCorta(local)]);
+  return '${local.day.toString().padLeft(2, '0')}/'
+      '${local.month.toString().padLeft(2, '0')} ${horaCorta(local)}';
 }
