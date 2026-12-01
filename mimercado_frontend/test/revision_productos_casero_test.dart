@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mimercado_frontend/core/theme/app_theme.dart';
@@ -339,33 +339,11 @@ void main() {
     }
   });
 
-  testWidgets('los mensajes rápidos se copian sin simular un envío al cliente', (
+  testWidgets('los mensajes del vendedor se concentran en el chat del pedido', (
     tester,
   ) async {
-    String? copiado;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copiado = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
-    );
-    addTearDown(
-      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        null,
-      ),
-    );
     await _abrir(tester, _Pedidos());
-    await _tocar(tester, find.text('Ya estoy pesando tu pedido'));
-    expect(copiado, 'Ya estoy pesando tu pedido');
-    expect(
-      find.text(
-        'Mensaje copiado. Envíalo al cliente desde tu aplicación de mensajes.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.text('Mensajes con María'), findsOneWidget);
+    expect(find.text('Ya estoy pesando tu pedido'), findsNothing);
   });
 }

@@ -1,7 +1,6 @@
 import '../../../core/widgets/aviso_pago_pedido.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formato.dart';
@@ -17,6 +16,7 @@ import '../widgets/llamar_dialog.dart';
 import '../widgets/encabezado_pedido_casero.dart';
 import '../widgets/revision_producto_casero.dart';
 import '../widgets/cotizacion_casero.dart';
+import '../../chat/widgets/chat_pedido_sheet.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
@@ -275,6 +275,18 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
               tipo: TipoEstado.info,
             ),
           ],
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(double.infinity, 48),
+            ),
+            onPressed: () => mostrarChatPedido(context, pedidoId: p.id),
+            icon: const Icon(Icons.chat_bubble_outline),
+            label: Text(
+              tr('Mensajes con {0}', [p.clienteNombre.split(' ').first]),
+              style: const TextStyle(fontSize: 17),
+            ),
+          ),
         ],
       ),
     );
@@ -423,43 +435,6 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
           ),
         ),
       ],
-      const SizedBox(height: 16),
-      TituloSeccion(tr('Mensajes para copiar')),
-      Text(
-        tr('Copia un mensaje para enviarlo desde tu aplicación de mensajes.'),
-        style: TextStyle(fontSize: 16, color: AppColors.textoSecundario),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final m in [
-            tr('Ya estoy pesando tu pedido'),
-            tr('No tengo un producto, ¿te ofrezco otro?'),
-            tr('Tu pedido sale en 10 minutos'),
-          ])
-            OutlinedButton.icon(
-              icon: const Icon(Icons.copy, size: 20),
-              label: Text(m, style: const TextStyle(fontSize: 16)),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.all(12),
-              ),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: m));
-                if (mounted) {
-                  avisar(
-                    context,
-                    tr(
-                      'Mensaje copiado. Envíalo al cliente desde tu aplicación de mensajes.',
-                    ),
-                  );
-                }
-              },
-            ),
-        ],
-      ),
       ..._despuesDeRevisar(
         p,
         parte,

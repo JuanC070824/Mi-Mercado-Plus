@@ -20,6 +20,7 @@ import '../../../data/models/usuario.dart';
 import '../../../data/repositories/pedido_repository.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/precio_final_sheet.dart';
+import '../../chat/widgets/chat_pedido_sheet.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
@@ -194,6 +195,8 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
             const SizedBox(height: 16),
             // Antes de pagar: a quién le compra, qué compra y cuánto paga.
             DetallePedidoPago(pedido: p),
+            const SizedBox(height: 12),
+            _botonChat(p),
             if (_puedeCancelar(p)) ...[
               const SizedBox(height: 16),
               _botonCancelar(p),
@@ -224,6 +227,8 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
             const SizedBox(height: 16),
           ], // C7b
           ..._ahora(p),
+          const SizedBox(height: 12),
+          _botonChat(p),
           if (_puedeCancelar(p)) ...[
             const SizedBox(height: 12),
             _botonCancelar(p),
@@ -682,6 +687,19 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
     ),
   );
 
+  Widget _botonChat(Pedido pedido, {bool terminado = false}) =>
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(double.infinity, 48),
+        ),
+        onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
+        icon: const Icon(Icons.chat_bubble_outline),
+        label: Text(
+          tr(terminado ? 'Ver mensajes del pedido' : 'Mensajes del pedido'),
+          style: const TextStyle(fontSize: 17),
+        ),
+      );
+
   // ------------------------------------------------------------ C8 Calificar
 
   Future<void> _enviarCalificacion(Pedido p) async {
@@ -722,6 +740,8 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 18),
         ),
+        const SizedBox(height: 12),
+        _botonChat(p, terminado: true),
         const SizedBox(height: 16),
         for (final pp in puestos) ...[
           TarjetaApp(
