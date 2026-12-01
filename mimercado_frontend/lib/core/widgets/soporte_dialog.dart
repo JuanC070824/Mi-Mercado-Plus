@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_colors.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
-/// Número de la central de ayuda (dato de prueba).
-const numeroSoporte = '01 640 9000';
+/// Número de la central de ayuda de MiMercado+.
+const numeroSoporte = '942204800';
+
+/// Abre el marcador del teléfono. Se reemplaza durante las pruebas.
+@visibleForTesting
+Future<bool> Function(Uri) abrirMarcadorSoporte = (uri) =>
+    launchUrl(uri, mode: LaunchMode.externalApplication);
 
 /// Ventana "¿Necesitas ayuda?" del botón Soporte 🎧 (todas las pantallas).
 Future<void> mostrarSoporte(BuildContext context) {
@@ -39,13 +44,23 @@ Future<void> mostrarSoporte(BuildContext context) {
             style: TextStyle(fontSize: 16, color: AppColors.textoSecundario),
           ),
           SizedBox(height: 8),
-          SelectableText(
+          Text(
             numeroSoporte,
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 28,
               fontWeight: FontWeight.w800,
               color: AppColors.azul,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            tr('La llamada usará el saldo o plan de tu operador.'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textoSecundario,
             ),
           ),
         ],
@@ -61,21 +76,27 @@ Future<void> mostrarSoporte(BuildContext context) {
           icon: const Icon(Icons.call),
           label: Text(tr('Llamar a soporte'), style: TextStyle(fontSize: 18)),
           onPressed: () async {
-            // Sin url_launcher todavía: se copia el número para marcarlo.
-            await Clipboard.setData(const ClipboardData(text: numeroSoporte));
-            if (!ctx.mounted) return;
-            Navigator.of(ctx).pop();
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  tr(
-                    'Copiamos el número {0}. Pégalo en tu teléfono para llamar.',
-                    [numeroSoporte],
+            var abierto = false;
+            try {
+              abierto = await abrirMarcadorSoporte(
+                Uri(scheme: 'tel', path: numeroSoporte),
+              );
+            } catch (_) {}
+            if (!ctx.mounted) {
+              return;
+            }
+            if (abierto) {
+              Navigator.of(ctx).pop();
+            } else {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    tr('No pudimos abrir el marcador del teléfono.'),
+                    style: const TextStyle(fontSize: 18),
                   ),
-                  style: TextStyle(fontSize: 18),
                 ),
-              ),
-            );
+              );
+            }
           },
         ),
         TextButton(
