@@ -504,6 +504,10 @@ def puesto_payload(puesto):
         'id':puesto.pk,'mercado_id':puesto.mercado_id,'nombre':puesto.nombre,
         'casero':' '.join(filter(None,[puesto.vendedor.nombres,puesto.vendedor.apellido_paterno])),
         'categoria':puesto.categoria.nombre,'abierto':puesto.abierto,
+        'numero':puesto.numero,'referencia':puesto.descripcion,
+        # Mientras no existan coordenadas por puesto, todos apuntan al acceso
+        # del mercado y la referencia interna guía el último tramo.
+        'latitud':puesto.mercado.latitud,'longitud':puesto.mercado.longitud,
         'calificacion':0.0,'resenas':0,
     }
 
@@ -512,7 +516,7 @@ def partes_de_pedidos(ids):
     """{pedido_id: [sus PedidoPuesto con puesto]}, en una sola consulta."""
     partes=defaultdict(list)
     for parte in PedidoPuesto.objects.filter(pedido_id__in=ids).select_related(
-            'puesto__vendedor','puesto__categoria').order_by('id'):
+            'puesto__vendedor','puesto__categoria','puesto__mercado').order_by('id'):
         partes[parte.pedido_id].append(parte)
     return partes
 
@@ -534,7 +538,7 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
     pedidos=list(pedidos)
     if not pedidos: return []
     ids=[p.pk for p in pedidos]
-    prefetch_related_objects(pedidos,'comprador')
+    prefetch_related_objects(pedidos,'comprador','mercado')
     entregas={}
     for entrega in Entrega.objects.filter(
             pedido_id__in=ids,estado__in=['aceptada','en_recojo','en_camino']).select_related(
@@ -620,6 +624,8 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
             'id':pedido.pk,'codigo':pedido.codigo,'codigo_corto':str(pedido.pk),
             'cliente_nombre':' '.join(filter(None,[pedido.comprador.nombres,pedido.comprador.apellido_paterno])),
             'cliente_celular':pedido.celular_contacto,'mercado_id':pedido.mercado_id,
+            'mercado':{'nombre':pedido.mercado.nombre,'direccion':pedido.mercado.direccion,
+                       'latitud':pedido.mercado.latitud,'longitud':pedido.mercado.longitud},
             'estado':pedido.estado,'metodo_pago':pedido.metodo_pago,
             'pago_confirmado':pedido.pk in confirmados,
             'pago_metodo':confirmados.get(pedido.pk,{}).get('pago_metodo'),

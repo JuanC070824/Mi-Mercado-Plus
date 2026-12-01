@@ -103,6 +103,10 @@ class PedidosVendedorApiRepository {
         calificacion: ((pj['calificacion'] as num?) ?? 0).toDouble(),
         resenas: ((pj['resenas'] as num?) ?? 0).toInt(),
         abierto: pj['abierto'] == true,
+        numero: pj['numero']?.toString(),
+        referencia: pj['referencia']?.toString(),
+        latitud: double.tryParse(pj['latitud']?.toString() ?? ''),
+        longitud: double.tryParse(pj['longitud']?.toString() ?? ''),
       );
       final detalles = <PedidoDetalle>[
         for (final d in (raw['detalles'] as List? ?? const []))

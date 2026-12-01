@@ -1,6 +1,7 @@
 """Operaciones de reparto sobre el esquema existente; sin datos de demostración."""
 import hashlib
 import hmac
+import re
 from collections import defaultdict
 from math import asin, cos, radians, sin, sqrt
 from decimal import Decimal
@@ -221,12 +222,21 @@ def aceptar_reparto(user,pedido_id):
         repartidor_mercado_id=rm.pk,estado='en_recojo',aceptada_en=timezone.now())
     entrega.codigo_entrega_hash=make_password(codigo_entrega(entrega))
     entrega.save(update_fields=['codigo_entrega_hash'])
+    # Dentro del mercado no existen coordenadas por puesto. El número físico
+    # es la mejor aproximación disponible de cercanía; el id queda como
+    # desempate y fallback cuando el puesto no tiene número.
+    partes=list(PedidoPuesto.objects.filter(pedido_id=pedido.pk).exclude(
+        estado__in=['rechazado','cancelado']).select_related('puesto'))
+    def clave_ruta(parte):
+        texto=(parte.puesto.numero or '').strip().lower()
+        numeros=tuple(int(n) for n in re.findall(r'\d+',texto))
+        return (0,numeros,texto,parte.pk) if numeros else (1,(),texto,parte.pk)
+    partes.sort(key=clave_ruta)
     # Todas las paradas en un solo INSERT (antes, uno por puesto).
     EntregaParada.objects.bulk_create([
         EntregaParada(entrega_id=entrega.pk,pedido_id=pedido.pk,pedido_puesto_id=parte.pk,
                       orden=index,recogido_en=timezone.now() if parte.estado=='recogido' else None)
-        for index,parte in enumerate(PedidoPuesto.objects.filter(pedido_id=pedido.pk).exclude(
-            estado__in=['rechazado','cancelado']).order_by('id'),1)])
+        for index,parte in enumerate(partes,1)])
     pedido.estado='en_recojo';pedido.save(update_fields=['estado'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado='en_recojo',actor_id=user.pk,
         observacion='Un repartidor del mercado está recogiendo tu pedido.')

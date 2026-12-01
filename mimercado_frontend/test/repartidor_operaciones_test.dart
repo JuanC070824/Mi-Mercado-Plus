@@ -141,7 +141,7 @@ void main() {
       escala: 2,
     );
     expect(find.text('Mi mercado asignado'), findsOneWidget);
-    expect(find.text('Mercado Santa Rosa'), findsOneWidget);
+    expect(find.text('Mercado Santa Rosa'), findsWidgets);
     expect(find.text('Autorizado para repartir'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await _abrir(
@@ -228,6 +228,10 @@ void main() {
       ),
     );
     await _ver(tester, find.text('Recogí la bolsa').first);
+    expect(find.text('Mercado Santa Rosa'), findsWidgets);
+    expect(find.text('Av. Mercado 123'), findsOneWidget);
+    expect(find.text('Bloque B · Puesto 40'), findsOneWidget);
+    expect(find.text('Bloque A · Puesto 12'), findsOneWidget);
     final botones = tester
         .widgetList<FilledButton>(
           find.widgetWithText(FilledButton, 'Recogí la bolsa'),

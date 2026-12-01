@@ -226,7 +226,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.cargas, cargas + 1);
       await _ver(tester, find.text('Ya empaqueté: marcar listo'));
-      await tester.pump(const Duration(seconds: 15));
+      await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
       expect(repo.cargas, cargas + 2);
     },

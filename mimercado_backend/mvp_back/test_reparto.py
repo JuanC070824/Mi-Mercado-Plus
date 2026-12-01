@@ -125,6 +125,20 @@ class RepartoApiTests(TestCase):
         self.assertEqual(self.post(f'/api/repartidor/pedidos/{order}/aceptar/',{}).status_code,400)
         self.assertEqual(Entrega.objects.filter(pedido_id=order).count(),1)
         self.assertEqual(EntregaParada.objects.filter(entrega=entrega).count(),2)
+    def test_ruta_usa_numero_fisico_del_puesto_y_no_id_de_creacion(self):
+        self.market.latitud='-12.050000';self.market.longitud='-77.030000'
+        self.market.save(update_fields=['latitud','longitud'])
+        self.stall.numero='20';self.stall.descripcion='Bloque B';self.stall.save(update_fields=['numero','descripcion'])
+        self.stall2.numero='3';self.stall2.descripcion='Bloque A';self.stall2.save(update_fields=['numero','descripcion'])
+        order=self.preparado();u,rm=self.driver();entrega=self.aceptar(u,order)
+        puestos=list(EntregaParada.objects.filter(entrega=entrega).order_by('orden').values_list(
+            'pedido_puesto__puesto_id',flat=True))
+        self.assertEqual(puestos,[self.stall2.pk,self.stall.pk])
+        payload=self.client.get('/api/repartidor/inicio/').data['en_curso']
+        self.assertEqual(payload['mercado']['direccion'],self.market.direccion)
+        por_id={p['puesto']['id']:p['puesto'] for p in payload['puestos']}
+        self.assertEqual((por_id[self.stall.pk]['numero'],por_id[self.stall.pk]['referencia']),('20','Bloque B'))
+        self.assertEqual(str(por_id[self.stall.pk]['latitud']),'-12.050000')
     def test_un_repartidor_no_toma_dos_pedidos(self):
         order=self.preparado();u,rm=self.driver();self.aceptar(u,order)
         self.auth(self.user);order2=self.preparado();self.auth(u)

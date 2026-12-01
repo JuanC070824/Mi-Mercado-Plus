@@ -67,7 +67,7 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
     _repo = widget.repository ?? PedidosVendedorApiRepository.instancia;
     _repo.cambios.addListener(_alCambiarPedidos);
     WidgetsBinding.instance.addObserver(this);
-    _refresco = Timer.periodic(const Duration(seconds: 15), (_) {
+    _refresco = Timer.periodic(const Duration(seconds: 5), (_) {
       final estado = _pedido?.parteDePuesto(_puestoId)?.estado;
       if (_visible &&
           !_ocupado &&
@@ -214,7 +214,7 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
         ),
         Text(
           tr(
-            'Se actualiza cada 15 segundos mientras esta pantalla está visible.',
+            'Se actualiza cada 5 segundos mientras esta pantalla está visible.',
           ),
           style: TextStyle(fontSize: 16),
         ),
