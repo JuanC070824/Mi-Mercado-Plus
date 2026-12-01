@@ -1,6 +1,7 @@
 """Operaciones de reparto sobre el esquema existente; sin datos de demostración."""
 import hashlib
 import hmac
+import re
 from collections import defaultdict
 from math import asin, cos, radians, sin, sqrt
 from decimal import Decimal
@@ -14,6 +15,7 @@ from .models import (Usuario, UsuarioRol, RepartidorMercado, Mercado, Pedido, Pe
                      Cotizacion, Pago, Entrega, EntregaParada, HistorialEstado, Mensaje)
 from .money import cents
 from .authentication import tiene_rol
+from .notificaciones import notificar_usuarios
 
 VIGENTES = ['asignada', 'aceptada', 'en_recojo', 'en_camino']
 
@@ -79,8 +81,10 @@ def aptos_para_reparto(pedidos):
     for pid,parte,estado in PedidoPuesto.objects.filter(pedido_id__in=ids).exclude(
             estado__in=['rechazado','cancelado']).values_list('pedido_id','id','estado'):
         partes[pid][parte]=estado
+    # El repartidor recibe la oferta solo cuando todas las bolsas activas están
+    # listas. Así no acepta un viaje para quedarse esperando en el mercado.
     candidatos=[p for p in pedidos if p.pk in quotes and partes[p.pk]
-                and all(e in ['en_preparacion','listo','recogido'] for e in partes[p.pk].values())]
+                and all(e in ['listo','recogido'] for e in partes[p.pk].values())]
     yape=[p for p in candidatos if p.metodo_pago=='yape']
     if not yape: return candidatos
     quote_ids=[quotes[p.pk].pk for p in yape]
@@ -219,12 +223,21 @@ def aceptar_reparto(user,pedido_id):
         repartidor_mercado_id=rm.pk,estado='en_recojo',aceptada_en=timezone.now())
     entrega.codigo_entrega_hash=make_password(codigo_entrega(entrega))
     entrega.save(update_fields=['codigo_entrega_hash'])
+    # Dentro del mercado no existen coordenadas por puesto. El número físico
+    # es la mejor aproximación disponible de cercanía; el id queda como
+    # desempate y fallback cuando el puesto no tiene número.
+    partes=list(PedidoPuesto.objects.filter(pedido_id=pedido.pk).exclude(
+        estado__in=['rechazado','cancelado']).select_related('puesto'))
+    def clave_ruta(parte):
+        texto=(parte.puesto.numero or '').strip().lower()
+        numeros=tuple(int(n) for n in re.findall(r'\d+',texto))
+        return (0,numeros,texto,parte.pk) if numeros else (1,(),texto,parte.pk)
+    partes.sort(key=clave_ruta)
     # Todas las paradas en un solo INSERT (antes, uno por puesto).
     EntregaParada.objects.bulk_create([
         EntregaParada(entrega_id=entrega.pk,pedido_id=pedido.pk,pedido_puesto_id=parte.pk,
                       orden=index,recogido_en=timezone.now() if parte.estado=='recogido' else None)
-        for index,parte in enumerate(PedidoPuesto.objects.filter(pedido_id=pedido.pk).exclude(
-            estado__in=['rechazado','cancelado']).order_by('id'),1)])
+        for index,parte in enumerate(partes,1)])
     pedido.estado='en_recojo';pedido.save(update_fields=['estado'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado='en_recojo',actor_id=user.pk,
         observacion='Un repartidor del mercado está recogiendo tu pedido.')
@@ -249,8 +262,8 @@ def recoger(user,pedido_id,parte_id):
     if parada.recogido_en is not None: return
     parte=PedidoPuesto.objects.select_for_update().get(pk=parte_id)
     if parte.estado not in ['listo','recogido']: raise ValidationError('Espera a que el vendedor termine de preparar la bolsa.')
-    anteriores=EntregaParada.objects.filter(entrega_id=entrega.pk,orden__lt=parada.orden,recogido_en__isnull=True)
-    if anteriores.exists(): raise ValidationError('Recoge primero en las paradas anteriores.')
+    # El orden es una guía, no un bloqueo: si una bolsa está lista puede
+    # recogerse aunque otra parada se haya retrasado.
     parte.estado='recogido';parte.save(update_fields=['estado'])
     parada.recogido_en=timezone.now();parada.save(update_fields=['recogido_en'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,pedido_puesto_id=parte.pk,estado='recogido',actor_id=user.pk,
@@ -267,6 +280,11 @@ def salir(user,pedido_id):
     entrega.estado='en_camino';entrega.salida_en=timezone.now();entrega.save(update_fields=['estado','salida_en'])
     pedido.estado='en_camino';pedido.save(update_fields=['estado'])
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado='en_camino',actor_id=user.pk,observacion='Tu pedido va en camino.')
+    comprador_id=pedido.comprador_id
+    transaction.on_commit(lambda: notificar_usuarios(
+        [comprador_id], 'Tu pedido va en camino',
+        'El repartidor ya salió del mercado hacia tu dirección.',
+        'pedido_en_camino', pedido_id=pedido.pk, ruta='/pedido'))
 
 @transaction.atomic
 def avisar_cliente(user,pedido_id,tipo):
@@ -277,6 +295,12 @@ def avisar_cliente(user,pedido_id,tipo):
     if Mensaje.objects.filter(pedido_id=pedido.pk,remitente_id=user.pk,texto=texto).exists(): return
     Mensaje.objects.create(pedido_id=pedido.pk,remitente_id=user.pk,destinatario_id=pedido.comprador_id,texto=texto)
     HistorialEstado.objects.create(pedido_id=pedido.pk,estado=pedido.estado,actor_id=user.pk,observacion=texto)
+    if tipo=='llegue':
+        comprador_id=pedido.comprador_id
+        transaction.on_commit(lambda: notificar_usuarios(
+            [comprador_id], 'Tu repartidor llegó',
+            'Ya está en la dirección de entrega.', 'repartidor_llego',
+            pedido_id=pedido.pk, ruta='/pedido', sonido=True))
 
 @transaction.atomic
 def completar(user,pedido_id,codigo,efectivo_confirmado):

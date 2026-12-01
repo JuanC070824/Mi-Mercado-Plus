@@ -20,6 +20,7 @@ import '../../../data/models/usuario.dart';
 import '../../../data/repositories/pedido_repository.dart';
 import '../widgets/estrellas.dart';
 import '../widgets/precio_final_sheet.dart';
+import '../../chat/widgets/chat_pedido_sheet.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
@@ -58,6 +59,7 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
   final Map<int, int> _estrellas = {};
   int _estrellasRepartidor = 0;
   bool _enviandoCalificacion = false;
+  bool _cancelando = false;
 
   @override
   void initState() {
@@ -193,6 +195,12 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
             const SizedBox(height: 16),
             // Antes de pagar: a quién le compra, qué compra y cuánto paga.
             DetallePedidoPago(pedido: p),
+            const SizedBox(height: 12),
+            _botonChat(p),
+            if (_puedeCancelar(p)) ...[
+              const SizedBox(height: 16),
+              _botonCancelar(p),
+            ],
             const SizedBox(height: 16),
             PagoMercadoPagoPruebas(
               key: ValueKey('mercadopago_${p.id}'),
@@ -219,6 +227,12 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
             const SizedBox(height: 16),
           ], // C7b
           ..._ahora(p),
+          const SizedBox(height: 12),
+          _botonChat(p),
+          if (_puedeCancelar(p)) ...[
+            const SizedBox(height: 12),
+            _botonCancelar(p),
+          ],
           const SizedBox(height: 16),
           // Dónde va el pedido: lo hecho, lo de ahora y lo que falta.
           EtapasPedido(pedido: p, pagoEnLinea: online, pagado: pagado),
@@ -268,6 +282,90 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
         ],
       ),
     );
+  }
+
+  bool _puedeCancelar(Pedido p) =>
+      p.estado != EstadoPedido.enRecojo &&
+      p.estado != EstadoPedido.enCamino &&
+      p.estado != EstadoPedido.entregado &&
+      p.estado != EstadoPedido.cancelado;
+
+  Widget _botonCancelar(Pedido p) => SizedBox(
+    width: double.infinity,
+    height: 56,
+    child: OutlinedButton.icon(
+      onPressed: _cancelando ? null : () => _confirmarCancelacion(p),
+      style: OutlinedButton.styleFrom(
+        foregroundColor: AppColors.error,
+        side: const BorderSide(color: AppColors.error, width: 2),
+        shape: const StadiumBorder(),
+      ),
+      icon: _cancelando
+          ? const SizedBox(
+              width: 22,
+              height: 22,
+              child: CircularProgressIndicator(strokeWidth: 3),
+            )
+          : const Icon(Icons.cancel_outlined),
+      label: Text(
+        tr(_cancelando ? 'Cancelando pedido…' : 'Cancelar pedido'),
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+      ),
+    ),
+  );
+
+  Future<void> _confirmarCancelacion(Pedido p) async {
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(
+          Icons.warning_amber_rounded,
+          color: AppColors.error,
+          size: 52,
+        ),
+        title: Text(
+          tr('¿Cancelar este pedido?'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 23, fontWeight: FontWeight.w800),
+        ),
+        content: Text(
+          tr(
+            'Se avisará a los puestos y los productos volverán a estar disponibles. Esta acción no se puede deshacer.',
+          ),
+          style: const TextStyle(fontSize: 18),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(tr('Volver'), style: const TextStyle(fontSize: 18)),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.error),
+            child: Text(
+              tr('Sí, cancelar pedido'),
+              style: const TextStyle(fontSize: 18),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmar != true || !mounted) return;
+    setState(() => _cancelando = true);
+    try {
+      await _repo.cancelarPedido(p.id);
+      if (!mounted) return;
+      setState(() {
+        _pedido = null;
+        _repartidor = null;
+      });
+      avisar(context, tr('Pedido cancelado. Ya puedes hacer uno nuevo.'));
+      await _cargar();
+    } on PedidoException catch (e) {
+      if (mounted) avisar(context, e.mensaje);
+    } finally {
+      if (mounted) setState(() => _cancelando = false);
+    }
   }
 
   /// Confirmación clara después de pagar: cuánto pagó y qué pasa ahora.
@@ -589,6 +687,11 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
     ),
   );
 
+  Widget _botonChat(Pedido pedido, {bool terminado = false}) => BotonChatPedido(
+    onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
+    texto: tr(terminado ? 'Ver chat del pedido' : 'Abrir chat del pedido'),
+  );
+
   // ------------------------------------------------------------ C8 Calificar
 
   Future<void> _enviarCalificacion(Pedido p) async {
@@ -629,6 +732,8 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 18),
         ),
+        const SizedBox(height: 12),
+        _botonChat(p, terminado: true),
         const SizedBox(height: 16),
         for (final pp in puestos) ...[
           TarjetaApp(

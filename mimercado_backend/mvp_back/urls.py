@@ -3,8 +3,12 @@ from . import views as v
 from . import operaciones_views as o
 from . import administracion_views as a
 from . import mercadopago_views as mp
+from . import chat_views as chat
+from . import notificaciones_views as n
 
 urlpatterns=[
+    path('notificaciones/dispositivo/',n.DispositivoPushView.as_view()),
+    path('pedidos/<int:order_id>/chat/',chat.PedidoChatView.as_view()),
     path('pagos/mercadopago/integrado/',mp.PagoIntegradoMercadoPagoView.as_view()),
     path('pagos/mercadopago/cancelar-intento/',mp.CancelarIntentoMercadoPagoView.as_view()),
     path('pagos/mercadopago/configuracion/',mp.ConfiguracionMercadoPagoView.as_view()),

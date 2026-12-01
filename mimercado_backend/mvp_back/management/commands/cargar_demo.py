@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from rest_framework.test import APIClient
 from mvp_back.authentication import issue_token
-from mvp_back.models import (Categoria,Cotizacion,Direccion,Mercado,PedidoPuesto,Producto,Puesto,
+from mvp_back.models import (Categoria,Cotizacion,Direccion,Mercado,Pedido,PedidoPuesto,Producto,Puesto,
                              RepartidorMercado,Usuario,UsuarioRol)
 
 class Command(BaseCommand):
@@ -62,8 +62,10 @@ class Command(BaseCommand):
                                          'idempotencia':f'demo_pago_{pid:06d}'})
             for parte,estado in zip(PedidoPuesto.objects.filter(pedido_id=pid).order_by('id'),estados):
                 PedidoPuesto.objects.filter(pk=parte.pk).update(estado=estado)
+            if all(estado in ['listo','recogido'] for estado in estados):
+                Pedido.objects.filter(pk=pid).update(estado='listo_para_recojo')
             return pid
-        a=pedido('yape',['listo','en_preparacion'])
+        a=pedido('yape',['listo','listo'])
         b=pedido('efectivo',['listo','listo'])
         self.stdout.write(self.style.SUCCESS(
             f'Cuentas de prueba listas (cliente 900000001, repartidor 900000090, caseros 900000011 y 900000012, '

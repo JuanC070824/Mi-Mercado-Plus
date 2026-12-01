@@ -52,6 +52,7 @@ class UsuarioRol(models.Model):
         managed = False
         db_table = '"mimercadoplus"."usuario_roles"'
 
+
 class Mercado(models.Model):
     id = models.BigAutoField(primary_key=True)
     nombre = models.CharField(max_length=150)

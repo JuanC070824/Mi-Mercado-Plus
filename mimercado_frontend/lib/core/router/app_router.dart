@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../data/models/direccion.dart';
@@ -31,6 +33,7 @@ import '../state/sesion_state.dart';
 import '../state/preferencias_vendedor_state.dart';
 import '../../data/repositories/pedidos_api_repository.dart';
 import '../../features/repartidor/screens/repartidor_operaciones_screen.dart';
+import '../notifications/notificaciones_service.dart';
 
 // ESTO ME SIRVE COMO LISTA DE RUTAS
 // Por ejemplo, /cliente/login lleva a la pantalla de login
@@ -73,6 +76,7 @@ Widget _perfil(GoRouterState state) => PerfilScreen(
 );
 
 void _cerrarSesion() {
+  unawaited(NotificacionesService.instancia.desactivarSesion());
   PedidosApiRepository.instancia.limpiar();
   _ultimoUsuarioExtra = null;
   PreferenciasVendedorState.limpiar();

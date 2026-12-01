@@ -137,4 +137,44 @@ void main() {
     );
     await repo.cambiarMovilidad('moto', 'ABC-123', '');
   });
+
+  test('comprador cancela su pedido usando el endpoint protegido', () async {
+    final repo = PedidosApiRepository(
+      baseUrl: 'http://localhost',
+      client: MockClient((r) async {
+        expect(r.method, 'POST');
+        expect(r.url.path, '/api/pedidos/25/cancelar/');
+        expect(r.headers['Authorization'], 'Bearer sesion-prueba');
+        return http.Response(
+          jsonEncode({'id': 25, 'estado': 'cancelado'}),
+          200,
+        );
+      }),
+    );
+
+    await repo.cancelarPedido(25);
+  });
+
+  test('cancelación muestra la validación exacta enviada por Django', () async {
+    final repo = PedidosApiRepository(
+      baseUrl: 'http://localhost',
+      client: MockClient(
+        (_) async => http.Response(
+          jsonEncode(['El pedido ya pasó a logística; solicita soporte.']),
+          400,
+        ),
+      ),
+    );
+
+    await expectLater(
+      repo.cancelarPedido(25),
+      throwsA(
+        isA<PedidoException>().having(
+          (e) => e.mensaje,
+          'mensaje',
+          'El pedido ya pasó a logística; solicita soporte.',
+        ),
+      ),
+    );
+  });
 }

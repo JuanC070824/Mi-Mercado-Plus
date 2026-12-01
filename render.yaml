@@ -44,6 +44,8 @@ services:
         value: require
       - key: AUTH_TOKEN_TTL_SECONDS
         value: "3600"
+      - key: RECUPERACION_MODO
+        value: disabled
       - key: PAYMENT_MODE
         value: mock
       - key: MOCK_YAPE_CODE

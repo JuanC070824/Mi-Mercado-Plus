@@ -1,0 +1,6 @@
+# Copiar como android/key.properties y completar localmente.
+# Nunca subir key.properties ni el archivo .jks a Git.
+storePassword=CAMBIAR
+keyPassword=CAMBIAR
+keyAlias=mimercadoplus
+storeFile=C:/ruta/privada/mimercadoplus-upload-key.jks

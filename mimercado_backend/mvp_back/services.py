@@ -9,6 +9,7 @@ from .models import (Usuario, UsuarioRol, Producto, UnidadMedida, Carrito, Carri
                      Cotizacion, CotizacionPuesto, CotizacionDetalle, HistorialEstado)
 from .money import cents, line_total, soles
 from .authentication import tiene_rol
+from .notificaciones import notificar_usuarios
 
 
 def require_buyer(user):
@@ -201,6 +202,17 @@ def checkout(user, address_id, method):
     cart.estado = 'convertido'
     cart.save(update_fields=['estado'])
     HistorialEstado.objects.create(pedido_id=order.pk, estado='pendiente', actor_id=user.pk)
+    vendedores = list(PedidoPuesto.objects.filter(pedido_id=order.pk).values_list(
+        'puesto__vendedor_id', flat=True).distinct())
+    transaction.on_commit(lambda: notificar_usuarios(
+        vendedores,
+        'Nuevo pedido recibido',
+        f'{order.destinatario} hizo un pedido en tu puesto.',
+        'pedido_nuevo',
+        pedido_id=order.pk,
+        ruta=f'/casero/inicio/pedido/{order.pk}',
+        sonido=True,
+    ))
     return order
 
 
@@ -296,4 +308,14 @@ def cancel_order(user, order_id):
     order.motivo_cancelacion='Cancelado por el comprador antes de pago/logística.'
     order.save(update_fields=['estado','motivo_cancelacion'])
     HistorialEstado.objects.create(pedido_id=order.pk,estado='cancelado',actor_id=user.pk)
+    vendedores = list(PedidoPuesto.objects.filter(pedido_id=order.pk).values_list(
+        'puesto__vendedor_id', flat=True).distinct())
+    transaction.on_commit(lambda: notificar_usuarios(
+        vendedores,
+        'Pedido cancelado',
+        f'El pedido de {order.destinatario} fue cancelado.',
+        'pedido_cancelado',
+        pedido_id=order.pk,
+        ruta='/casero/pedidos',
+    ))
     return order

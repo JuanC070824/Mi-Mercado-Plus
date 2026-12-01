@@ -6,18 +6,34 @@ import 'package:mimercado_frontend/core/widgets/soporte_dialog.dart';
 import 'package:mimercado_frontend/data/models/producto.dart';
 
 void main() {
-  testWidgets('el botón Soporte abre "¿Necesitas ayuda?" con el número',
-      (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: EncabezadoSimple(titulo: 'Mi canasta')),
-    ));
+  testWidgets('Soporte abre el marcador sin ofrecer copiar el número', (
+    tester,
+  ) async {
+    final original = abrirMarcadorSoporte;
+    Uri? abierto;
+    abrirMarcadorSoporte = (uri) async {
+      abierto = uri;
+      return true;
+    };
+    addTearDown(() => abrirMarcadorSoporte = original);
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: EncabezadoSimple(titulo: 'Mi canasta')),
+      ),
+    );
     await tester.tap(find.text('Soporte'));
     await tester.pumpAndSettle();
 
     expect(find.text('¿Necesitas ayuda?'), findsOneWidget);
     expect(find.text(numeroSoporte), findsOneWidget);
-    await tester.tap(find.text('Cerrar'));
+    expect(find.text('Copiar número'), findsNothing);
+    expect(
+      find.text('La llamada usará el saldo o plan de tu operador.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Llamar a soporte'));
     await tester.pumpAndSettle();
+    expect(abierto.toString(), 'tel:942204800');
     expect(find.text('¿Necesitas ayuda?'), findsNothing);
   });
 

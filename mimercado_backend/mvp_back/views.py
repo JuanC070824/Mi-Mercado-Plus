@@ -16,13 +16,14 @@ from .models import (Usuario, UsuarioRol, Producto, Mercado, Puesto, Direccion,
                      Pedido, PedidoPuesto, PedidoDetalle, Cotizacion,
                      CotizacionPuesto, CotizacionDetalle, RepartidorMercado,
                      Categoria, UnidadMedida, HistorialEstado, EntregaParada, HorarioPuesto,
-                     Carrito, CarritoItem, ResenaPuesto)
+                     Carrito, CarritoItem, ResenaPuesto, Entrega)
 from .authentication import issue_token, tiene_rol
 from .services import (put_item, guardar_item, cart_payload, change_item, checkout, require_buyer, accept_quote,
                        quote_total, lock_user)
 from .payments import pay_order
 from .money import cents
 from .finanzas import pagos_confirmados
+from .notificaciones import notificar_usuarios
 from .dni import (consultar_dni, firmar_consulta, leer_consulta,
                   DniNoEncontrado, DniServicioNoDisponible)
 
@@ -130,6 +131,10 @@ class RecuperarView(APIView):
     throttle_classes=[ScopedRateThrottle]
     throttle_scope='recuperar'
     def post(self,request):
+        if settings.RECUPERACION_MODO == 'disabled':
+            return Response({
+                'detail':'La recuperación automática se agregará próximamente. Comunícate con soporte.'
+            },status=503)
         data=validated(s.RecuperarSerializer,request.data)
         user=Usuario.objects.filter(celular=data['celular'],estado='activo').first()
         try:
@@ -154,6 +159,10 @@ class RestablecerView(APIView):
     throttle_classes=[ScopedRateThrottle]
     throttle_scope='recuperar'
     def post(self,request):
+        if settings.RECUPERACION_MODO == 'disabled':
+            return Response({
+                'detail':'La recuperación automática se agregará próximamente. Comunícate con soporte.'
+            },status=503)
         data=validated(s.RestablecerSerializer,request.data)
         user=Usuario.objects.filter(celular=data['celular'],estado='activo').first()
         if user is None or not recuperacion.codigo_valido(user,data['codigo']):
@@ -504,6 +513,10 @@ def puesto_payload(puesto):
         'id':puesto.pk,'mercado_id':puesto.mercado_id,'nombre':puesto.nombre,
         'casero':' '.join(filter(None,[puesto.vendedor.nombres,puesto.vendedor.apellido_paterno])),
         'categoria':puesto.categoria.nombre,'abierto':puesto.abierto,
+        'numero':puesto.numero,'referencia':puesto.descripcion,
+        # Mientras no existan coordenadas por puesto, todos apuntan al acceso
+        # del mercado y la referencia interna guía el último tramo.
+        'latitud':puesto.mercado.latitud,'longitud':puesto.mercado.longitud,
         'calificacion':0.0,'resenas':0,
     }
 
@@ -512,7 +525,7 @@ def partes_de_pedidos(ids):
     """{pedido_id: [sus PedidoPuesto con puesto]}, en una sola consulta."""
     partes=defaultdict(list)
     for parte in PedidoPuesto.objects.filter(pedido_id__in=ids).select_related(
-            'puesto__vendedor','puesto__categoria').order_by('id'):
+            'puesto__vendedor','puesto__categoria','puesto__mercado').order_by('id'):
         partes[parte.pedido_id].append(parte)
     return partes
 
@@ -534,9 +547,18 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
     pedidos=list(pedidos)
     if not pedidos: return []
     ids=[p.pk for p in pedidos]
-    prefetch_related_objects(pedidos,'comprador')
-    paradas={fila['pedido_puesto_id']:fila['orden'] for fila in
-             EntregaParada.objects.filter(pedido_id__in=ids).order_by('id').values('pedido_puesto_id','orden')}
+    prefetch_related_objects(pedidos,'comprador','mercado')
+    entregas={}
+    for entrega in Entrega.objects.filter(
+            pedido_id__in=ids,estado__in=['aceptada','en_recojo','en_camino']).select_related(
+            'repartidor_mercado__repartidor').order_by('pedido_id','-id'):
+        entregas.setdefault(entrega.pedido_id,entrega)
+    paradas_por_entrega=defaultdict(list)
+    for fila in EntregaParada.objects.filter(
+            pedido_id__in=ids).order_by(
+            'entrega_id','orden').values('entrega_id','pedido_puesto_id','orden','recogido_en'):
+        paradas_por_entrega[fila['entrega_id']].append(fila)
+    paradas={fila['pedido_puesto_id']:fila['orden'] for filas in paradas_por_entrega.values() for fila in filas}
     if partes_por_pedido is None:
         partes_por_pedido=partes_de_pedidos(ids)
     detalles_por_parte=defaultdict(list)
@@ -572,6 +594,25 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
 
     resultado=[]
     for pedido in pedidos:
+        entrega=entregas.get(pedido.pk)
+        ruta=paradas_por_entrega.get(entrega.pk,[]) if entrega else []
+        siguiente=next((fila for fila in ruta if fila['recogido_en'] is None),None)
+        logistica=None
+        if entrega:
+            rm=entrega.repartidor_mercado
+            disponibles=[fila['pedido_puesto_id'] for fila in ruta if fila['recogido_en'] is None]
+            logistica={
+                'estado':entrega.estado,
+                'repartidor':{
+                    'nombre':' '.join(filter(None,[rm.repartidor.nombres,rm.repartidor.apellido_paterno])),
+                    'celular':rm.repartidor.celular,
+                    'movilidad':rm.movilidad,
+                    'placa':rm.placa,
+                },
+                'turno_pedido_puesto_id':siguiente['pedido_puesto_id'] if siguiente else None,
+                'turno_orden':siguiente['orden'] if siguiente else None,
+                'puestos_habilitados_recojo':disponibles,
+            }
         partes=[{
             'id':parte.pk,'puesto':puesto_payload(parte.puesto),
             'codigo_bolsa':parte.codigo_bolsa,'estado':parte.estado,
@@ -592,6 +633,8 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
             'id':pedido.pk,'codigo':pedido.codigo,'codigo_corto':str(pedido.pk),
             'cliente_nombre':' '.join(filter(None,[pedido.comprador.nombres,pedido.comprador.apellido_paterno])),
             'cliente_celular':pedido.celular_contacto,'mercado_id':pedido.mercado_id,
+            'mercado':{'nombre':pedido.mercado.nombre,'direccion':pedido.mercado.direccion,
+                       'latitud':pedido.mercado.latitud,'longitud':pedido.mercado.longitud},
             'estado':pedido.estado,'metodo_pago':pedido.metodo_pago,
             'pago_confirmado':pedido.pk in confirmados,
             'pago_metodo':confirmados.get(pedido.pk,{}).get('pago_metodo'),
@@ -599,6 +642,7 @@ def pedidos_payload(pedidos, quotes=None, partes_por_pedido=None):
             'puestos':partes,'costo_envio_centavos':cents(quote.costo_envio if quote else 0),
             'historial':historial_por_pedido[pedido.pk],'codigo_entrega':'','cotizacion':cotizacion,
             'creado_en':pedido.creado_en,'programado_para':pedido.programado_para,
+            'logistica':logistica,
         })
     return resultado
 
@@ -627,6 +671,10 @@ class VendedorPedidoAccionView(APIView):
         if parte is None:raise NotFound('Pedido no encontrado para tu puesto.')
         data=validated(s.AccionPedidoPuestoSerializer,request.data)
         accion=data['accion']
+        # Vendedor y repartidor pueden confirmar casi al mismo tiempo. Si el
+        # repartidor ya registró el recojo, la segunda confirmación es éxito.
+        if accion=='entregar' and parte.estado=='recogido':
+            return Response({'id':parte.pk,'estado':parte.estado,'ya_registrado':True})
         permitidos={
             'aceptar':({'pendiente'},'aceptado'),
             'rechazar':({'pendiente','aceptado','pesando'},'rechazado'),
@@ -646,8 +694,24 @@ class VendedorPedidoAccionView(APIView):
             estado=destino,actor_id=request.user.pk,observacion=f'El puesto marcó el pedido como {destino}.')
         activas=PedidoPuesto.objects.filter(pedido_id=parte.pedido_id).exclude(estado__in=['rechazado','cancelado'])
         pedido=parte.pedido
-        if not activas.exists():pedido.estado='cancelado'
-        elif accion=='listo' and not activas.exclude(estado='listo').exists():pedido.estado='listo_para_recojo'
+        if not activas.exists():
+            pedido.estado='cancelado'
+            comprador_id=pedido.comprador_id
+            transaction.on_commit(lambda: notificar_usuarios(
+                [comprador_id], 'Pedido cancelado',
+                'Ningún puesto pudo preparar tu pedido.', 'pedido_cancelado',
+                pedido_id=pedido.pk, ruta='/pedido'))
+        elif accion=='listo' and not activas.exclude(estado='listo').exists():
+            pedido.estado='listo_para_recojo'
+            repartidores=list(RepartidorMercado.objects.filter(
+                mercado_id=pedido.mercado_id, autorizado=True, disponible=True,
+                fin_en__isnull=True, repartidor__estado='activo',
+            ).values_list('repartidor_id',flat=True).distinct())
+            transaction.on_commit(lambda: notificar_usuarios(
+                repartidores, 'Nueva entrega disponible',
+                f'Hay un pedido listo en {pedido.mercado.nombre}.',
+                'entrega_disponible', pedido_id=pedido.pk,
+                ruta='/repartidor/inicio', sonido=True))
         elif accion=='entregar':
             from .models import Entrega
             entrega=Entrega.objects.filter(pedido_id=parte.pedido_id,estado__in=['aceptada','en_recojo']).first()
@@ -735,6 +799,11 @@ class VendedorCotizacionView(APIView):
         if set(activas.values_list('id',flat=True))==cotizadas:
             quote.estado='enviada';quote.save(update_fields=['estado'])
             Pedido.objects.filter(pk=parte.pedido_id).update(estado='esperando_confirmacion')
+            comprador_id=parte.pedido.comprador_id
+            transaction.on_commit(lambda: notificar_usuarios(
+                [comprador_id], 'Precio final listo',
+                'Tus vendedores terminaron de pesar. Revisa el precio final.',
+                'precio_final', pedido_id=parte.pedido_id, ruta='/pedido'))
         return Response({'id':quote.pk,'estado':quote.estado},status=201)
 
 class CarritoView(APIView):

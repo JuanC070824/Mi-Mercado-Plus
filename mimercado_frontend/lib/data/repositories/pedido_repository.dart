@@ -72,6 +72,9 @@ abstract class PedidoRepository {
 
   Future<void> aceptarCotizacion(int pedidoId);
 
+  /// Cancela un pedido antes de que pase a logística o tenga un pago activo.
+  Future<void> cancelarPedido(int pedidoId);
+
   Future<void> calificar(
     int pedidoId,
     Map<int, int> estrellasPorPuesto,
@@ -261,6 +264,34 @@ class PedidoRepositoryMock implements PedidoRepository {
       '(S/ ${c.totalCliente.toStringAsFixed(2)})',
     );
     _guardar(_revisarListos(nuevo));
+  }
+
+  @override
+  Future<void> cancelarPedido(int pedidoId) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final p = _pedido(pedidoId);
+    if (p.estado == EstadoPedido.cancelado) return;
+    if (p.estado == EstadoPedido.enRecojo ||
+        p.estado == EstadoPedido.enCamino ||
+        p.estado == EstadoPedido.entregado) {
+      throw const PedidoException(
+        'El pedido ya pasó a reparto y no puede cancelarse desde la aplicación.',
+      );
+    }
+    _guardar(
+      _conEvento(
+        p.copyWith(
+          estado: EstadoPedido.cancelado,
+          puestos: [
+            for (final pp in p.puestos)
+              pp.estado.descartado
+                  ? pp
+                  : pp.copyWith(estado: EstadoPedidoPuesto.cancelado),
+          ],
+        ),
+        'Pedido cancelado por el comprador',
+      ),
+    );
   }
 
   @override

@@ -1,7 +1,6 @@
 import '../../../core/widgets/aviso_pago_pedido.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formato.dart';
@@ -17,6 +16,7 @@ import '../widgets/llamar_dialog.dart';
 import '../widgets/encabezado_pedido_casero.dart';
 import '../widgets/revision_producto_casero.dart';
 import '../widgets/cotizacion_casero.dart';
+import '../../chat/widgets/chat_pedido_sheet.dart';
 
 import 'package:mimercado_frontend/core/i18n/idioma.dart';
 
@@ -67,7 +67,7 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
     _repo = widget.repository ?? PedidosVendedorApiRepository.instancia;
     _repo.cambios.addListener(_alCambiarPedidos);
     WidgetsBinding.instance.addObserver(this);
-    _refresco = Timer.periodic(const Duration(seconds: 15), (_) {
+    _refresco = Timer.periodic(const Duration(seconds: 5), (_) {
       final estado = _pedido?.parteDePuesto(_puestoId)?.estado;
       if (_visible &&
           !_ocupado &&
@@ -203,22 +203,6 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
               ),
             ),
           ),
-        OutlinedButton.icon(
-          onPressed: _ocupado || _actualizando || _confirmando ? null : _cargar,
-          icon: const Icon(Icons.refresh),
-          style: OutlinedButton.styleFrom(minimumSize: const Size(48, 48)),
-          label: Text(
-            _actualizando ? tr('Actualizando…') : tr('Actualizar pedido'),
-            style: const TextStyle(fontSize: 18),
-          ),
-        ),
-        Text(
-          tr(
-            'Se actualiza cada 15 segundos mientras esta pantalla está visible.',
-          ),
-          style: TextStyle(fontSize: 16),
-        ),
-        const SizedBox(height: 12),
         AvisoPagoPedido(datos: _repo.datosDe(p.id)),
         _cliente(p, parte),
         const SizedBox(height: 16),
@@ -275,6 +259,11 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
               tipo: TipoEstado.info,
             ),
           ],
+          const SizedBox(height: 10),
+          BotonChatPedido(
+            onPressed: () => mostrarChatPedido(context, pedidoId: p.id),
+            texto: tr('Abrir chat con {0}', [p.clienteNombre.split(' ').first]),
+          ),
         ],
       ),
     );
@@ -423,43 +412,6 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
           ),
         ),
       ],
-      const SizedBox(height: 16),
-      TituloSeccion(tr('Mensajes para copiar')),
-      Text(
-        tr('Copia un mensaje para enviarlo desde tu aplicación de mensajes.'),
-        style: TextStyle(fontSize: 16, color: AppColors.textoSecundario),
-      ),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final m in [
-            tr('Ya estoy pesando tu pedido'),
-            tr('No tengo un producto, ¿te ofrezco otro?'),
-            tr('Tu pedido sale en 10 minutos'),
-          ])
-            OutlinedButton.icon(
-              icon: const Icon(Icons.copy, size: 20),
-              label: Text(m, style: const TextStyle(fontSize: 16)),
-              style: OutlinedButton.styleFrom(
-                minimumSize: const Size(48, 48),
-                padding: const EdgeInsets.all(12),
-              ),
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: m));
-                if (mounted) {
-                  avisar(
-                    context,
-                    tr(
-                      'Mensaje copiado. Envíalo al cliente desde tu aplicación de mensajes.',
-                    ),
-                  );
-                }
-              },
-            ),
-        ],
-      ),
       ..._despuesDeRevisar(
         p,
         parte,
@@ -670,12 +622,36 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
         items.isNotEmpty &&
         items.every((i) => _enBolsa.contains(i.pedidoDetalleId));
     final bloqueado = _ocupado || _actualizando || _confirmando;
+    final datosPedido = _repo.datosDe(p.id);
+    final controlaTurno = datosPedido.containsKey('logistica');
+    final logisticaRaw = datosPedido['logistica'];
+    final logistica = logisticaRaw is Map
+        ? Map<String, dynamic>.from(logisticaRaw)
+        : null;
+    final repartidorRaw = logistica?['repartidor'];
+    final repartidor = repartidorRaw is Map
+        ? Map<String, dynamic>.from(repartidorRaw)
+        : null;
+    final nombreRepartidor = repartidor?['nombre']?.toString().trim() ?? '';
+    final turnoParte = (logistica?['turno_pedido_puesto_id'] as num?)?.toInt();
+    final turnoOrden = (logistica?['turno_orden'] as num?)?.toInt();
+    final habilitadosRaw = logistica?['puestos_habilitados_recojo'];
+    final habilitados = habilitadosRaw is List
+        ? habilitadosRaw.whereType<num>().map((id) => id.toInt()).toSet()
+        : null;
+    final puedeEntregar =
+        !controlaTurno ||
+        (logistica != null &&
+            (habilitados?.contains(parte.id) ?? turnoParte == parte.id));
     return [
-      EtiquetaEstado(
-        texto: tr(
-          'Espera al repartidor y comprueba que la bolsa sea para este cliente antes de entregarla.',
-        ),
-        icono: Icons.delivery_dining,
+      _estadoRecojoVendedor(
+        parte: parte,
+        controlaTurno: controlaTurno,
+        esTurno: puedeEntregar,
+        nombreRepartidor: nombreRepartidor,
+        movilidad: repartidor?['movilidad']?.toString(),
+        placa: repartidor?['placa']?.toString(),
+        turnoOrden: turnoOrden,
       ),
       const SizedBox(height: 12),
       SeguimientoPuestoCasero(estado: parte.estado),
@@ -718,7 +694,7 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
       const SizedBox(height: 16),
       FilledButton(
         style: _estiloAccion,
-        onPressed: completo && !bloqueado
+        onPressed: completo && puedeEntregar && !bloqueado
             ? () => _confirmarAccion(parte, entregar: true)
             : null,
         child: Text(
@@ -727,7 +703,72 @@ class _CaseroPedidoScreenState extends State<CaseroPedidoScreen>
           style: const TextStyle(fontSize: 20),
         ),
       ),
+      if (completo && !puedeEntregar) ...[
+        const SizedBox(height: 8),
+        Text(
+          tr(
+            'El botón se habilitará automáticamente cuando el repartidor llegue al turno de tu puesto.',
+          ),
+          style: const TextStyle(
+            fontSize: 17,
+            color: AppColors.textoSecundario,
+          ),
+        ),
+      ],
     ];
+  }
+
+  Widget _estadoRecojoVendedor({
+    required PedidoPuesto parte,
+    required bool controlaTurno,
+    required bool esTurno,
+    required String nombreRepartidor,
+    required String? movilidad,
+    required String? placa,
+    required int? turnoOrden,
+  }) {
+    if (!controlaTurno) {
+      return EtiquetaEstado(
+        texto: tr(
+          'Espera al repartidor y comprueba que la bolsa sea para este cliente antes de entregarla.',
+        ),
+        icono: Icons.delivery_dining,
+      );
+    }
+    if (nombreRepartidor.isEmpty) {
+      return EtiquetaEstado(
+        texto: tr(
+          'Todavía no hay un repartidor asignado. Conserva la bolsa lista; te avisaremos cuando alguien acepte el pedido.',
+        ),
+        icono: Icons.person_search_outlined,
+        tipo: TipoEstado.aviso,
+      );
+    }
+    final datosVehiculo = [
+      if ((movilidad ?? '').trim().isNotEmpty) movilidad!.replaceAll('_', ' '),
+      if ((placa ?? '').trim().isNotEmpty) placa!.trim(),
+    ].join(' · ');
+    if (esTurno) {
+      return EtiquetaEstado(
+        texto: tr('{0} ya puede recoger en tu puesto{1}.', [
+          nombreRepartidor,
+          datosVehiculo.isEmpty ? '' : ' · $datosVehiculo',
+        ]),
+        icono: Icons.delivery_dining,
+        tipo: TipoEstado.exito,
+      );
+    }
+    final ubicacion = turnoOrden == null
+        ? tr('otra parada')
+        : tr('la parada {0}', [turnoOrden]);
+    return EtiquetaEstado(
+      texto: tr(
+        '{0} está recogiendo en {1}. Tu puesto es la parada {2}; espera tu turno antes de entregar la bolsa.',
+        [nombreRepartidor, ubicacion, parte.parada],
+      ),
+      icono: Icons.route_outlined,
+      tipo: TipoEstado.info,
+    );
   }
 
   List<Widget> _esperandoCliente(Pedido p, PedidoPuesto parte) {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import '../../chat/widgets/chat_pedido_sheet.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/theme/app_colors.dart';
@@ -385,31 +386,50 @@ class _RepartidorOperacionesScreenState
       );
     }
     if (widget.vista == 'entrega') {
-      return RepartidorEntregaView(
-        pedido: actual,
-        datos: _repo.datosDe(actual.id),
-        ocupado: _ocupado,
-        llegue: _yaLlegue(actual) && !_verLlegada,
-        efectivo: _efectivo,
-        codigo: _codigo,
-        alCambiarEfectivo: (v) => setState(() => _efectivo = v),
-        alLlegar: () => _llegar(actual),
-        alVolverALlegada: () => setState(() => _verLlegada = true),
-        alConfirmar: () => _completar(actual),
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _botonChat(actual),
+          const SizedBox(height: 12),
+          RepartidorEntregaView(
+            pedido: actual,
+            datos: _repo.datosDe(actual.id),
+            ocupado: _ocupado,
+            llegue: _yaLlegue(actual) && !_verLlegada,
+            efectivo: _efectivo,
+            codigo: _codigo,
+            alCambiarEfectivo: (v) => setState(() => _efectivo = v),
+            alLlegar: () => _llegar(actual),
+            alVolverALlegada: () => setState(() => _verLlegada = true),
+            alConfirmar: () => _completar(actual),
+          ),
+        ],
       );
     }
-    return RepartidorRutaView(
-      pedido: actual,
-      datos: _repo.datosDe(actual.id),
-      ocupado: _ocupado,
-      alRecoger: (pp) => _confirmarRecojo(actual, pp),
-      alAvisar: () => _hacer(
-        () => _repo.accionRepartidor(actual.id, 'recogiendo'),
-        mensaje: tr('El aviso quedó en el seguimiento del cliente.'),
-      ),
-      alSalir: () => _salir(actual),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _botonChat(actual),
+        const SizedBox(height: 12),
+        RepartidorRutaView(
+          pedido: actual,
+          datos: _repo.datosDe(actual.id),
+          ocupado: _ocupado,
+          alRecoger: (pp) => _confirmarRecojo(actual, pp),
+          alAvisar: () => _hacer(
+            () => _repo.accionRepartidor(actual.id, 'recogiendo'),
+            mensaje: tr('El aviso quedó en el seguimiento del cliente.'),
+          ),
+          alSalir: () => _salir(actual),
+        ),
+      ],
     );
   }
+
+  Widget _botonChat(Pedido pedido) => BotonChatPedido(
+    onPressed: () => mostrarChatPedido(context, pedidoId: pedido.id),
+    texto: tr('Abrir chat con {0}', [pedido.clienteNombre.split(' ').first]),
+  );
 
   @override
   Widget build(BuildContext context) => PopScope(

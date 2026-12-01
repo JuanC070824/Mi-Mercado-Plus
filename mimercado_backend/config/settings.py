@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'rest_framework',
     'corsheaders',
     'mvp_back',
+    'push_notifications',
 ]
 
 MIDDLEWARE = [
@@ -174,8 +175,9 @@ JSONPE_DNI_URL = os.getenv('JSONPE_DNI_URL', 'https://api.json.pe/api/dni')
 JSONPE_TIMEOUT_SECONDS = int(os.getenv('JSONPE_TIMEOUT_SECONDS', '10'))
 JSONPE_REGISTRATION_TOKEN_TTL_SECONDS = int(os.getenv('JSONPE_REGISTRATION_TOKEN_TTL_SECONDS', '600'))
 PAYMENT_MODE = os.getenv('PAYMENT_MODE', 'mock')  # mock (demostración local) | disabled
-# demo: el código de recuperación se muestra en pantalla (no hay SMS ni correo configurados).
-RECUPERACION_MODO = os.getenv('RECUPERACION_MODO', 'demo')
+# La recuperación automática permanece cerrada hasta integrar SMS o correo.
+# El modo demo solo se habilita explícitamente en las pruebas automatizadas.
+RECUPERACION_MODO = os.getenv('RECUPERACION_MODO', 'disabled')
 MOCK_YAPE_CODE = os.getenv('MOCK_YAPE_CODE', '123456')
 
 # Checkout Pro con Orders API. Solo pruebas; registra pagos sin alterar el esquema.
