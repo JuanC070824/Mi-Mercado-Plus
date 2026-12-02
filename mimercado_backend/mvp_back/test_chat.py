@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth.hashers import make_password
 from django.test import TestCase
@@ -70,6 +71,24 @@ class ChatApiTests(TestCase):
             'texto': 'Ya voy en camino a tu dirección.',
         })
         self.assertEqual(r.status_code, 201, r.data)
+
+    def test_chat_notifica_con_texto_y_sonido(self):
+        order = self.order()
+        texto = '¿Puedes agregar una bolsa, por favor?'
+        with patch('mvp_back.chat_views.notificar_usuarios') as notificar:
+            with self.captureOnCommitCallbacks(execute=True):
+                respuesta = self.post(f'/api/pedidos/{order}/chat/', {
+                    'destinatario_id': self.seller.pk,
+                    'texto': texto,
+                })
+
+        self.assertEqual(respuesta.status_code, 201, respuesta.data)
+        notificar.assert_called_once()
+        args, kwargs = notificar.call_args
+        self.assertEqual(args[0], [self.seller.pk])
+        self.assertEqual(args[2], texto)
+        self.assertEqual(args[3], 'mensaje_chat')
+        self.assertTrue(kwargs['sonido'])
 
     def test_chat_cierra_y_se_elimina_despues_de_24_horas(self):
         order = self.order()

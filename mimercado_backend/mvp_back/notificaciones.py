@@ -17,7 +17,7 @@ _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='fcm')
 # Los nombres coinciden con los canales creados por Flutter. Para cambiar el
 # sonido en el futuro se crea un canal nuevo en ambos lados (Android conserva
 # la configuración de canales ya instalados).
-CANAL_SONIDO = 'mimercado_urgentes_v1'
+CANAL_SONIDO = 'mimercado_avisos_v2'
 CANAL_SILENCIOSO = 'mimercado_silenciosas_v1'
 
 
@@ -150,7 +150,7 @@ def _enviar(usuario_ids, titulo, cuerpo, tipo, pedido_id=None, ruta=None, sonido
         close_old_connections()
 
 
-def notificar_usuarios(usuario_ids, titulo, cuerpo, tipo, *, pedido_id=None, ruta=None, sonido=False):
+def notificar_usuarios(usuario_ids, titulo, cuerpo, tipo, *, pedido_id=None, ruta=None, sonido=True):
     """Programa el envío en segundo plano; la operación HTTP no espera a FCM."""
     _executor.submit(
         _enviar, list(usuario_ids), titulo, cuerpo, tipo, pedido_id, ruta, sonido,

@@ -136,5 +136,5 @@ class NotificacionesApiTests(TestCase):
                 mensaje.android.notification.sound
             for mensaje in mensajes
         }
-        self.assertEqual(canales['mimercado_urgentes_v1'], 'default')
+        self.assertEqual(canales['mimercado_avisos_v2'], 'default')
         self.assertIsNone(canales['mimercado_silenciosas_v1'])
