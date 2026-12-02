@@ -10,27 +10,27 @@ import 'package:http/http.dart' as http;
 
 import '../config/api_config.dart';
 import '../state/sesion_state.dart';
+import 'notificacion_android.dart';
 import 'notificaciones_config.dart';
+import 'registro_dispositivo_push.dart';
 
 @pragma('vm:entry-point')
 Future<void> manejarNotificacionEnSegundoPlano(RemoteMessage mensaje) async {
   await Firebase.initializeApp();
 }
 
-enum _ResultadoRegistro { exitoso, reintentar, detener }
-
 class NotificacionesService with WidgetsBindingObserver {
   NotificacionesService._();
   static final instancia = NotificacionesService._();
 
   final _locales = FlutterLocalNotificationsPlugin();
+  final _registrador = RegistroDispositivoPush();
   StreamSubscription<String>? _registro;
   String? _dispositivoActual;
   bool _inicializado = false;
   bool _sesionActiva = false;
   DateTime? _ultimoRegistroExitoso;
 
-  static const _maxIntentosRegistro = 3;
   static const _revalidarRegistroCada = Duration(minutes: 5);
 
   /// El router asigna este callback para abrir la pantalla indicada al tocar.
@@ -216,66 +216,18 @@ class NotificacionesService with WidgetsBindingObserver {
   }
 
   Future<void> _registrarConReintentos(String dispositivo) async {
-    for (var intento = 1; intento <= _maxIntentosRegistro; intento++) {
-      if (!_sesionActiva || dispositivo != _dispositivoActual) {
-        return;
-      }
-      final resultado = await _registrarDispositivo(dispositivo, intento);
-      if (resultado == _ResultadoRegistro.exitoso) {
-        _ultimoRegistroExitoso = DateTime.now();
-        return;
-      }
-      if (resultado == _ResultadoRegistro.detener ||
-          intento == _maxIntentosRegistro) {
-        return;
-      }
-      await Future<void>.delayed(
-        intento == 1
-            ? const Duration(milliseconds: 400)
-            : const Duration(seconds: 1),
-      );
-    }
-  }
-
-  Future<_ResultadoRegistro> _registrarDispositivo(
-    String dispositivo,
-    int intento,
-  ) async {
     final sesion = SesionState.token;
     if (sesion == null) {
       debugPrint('No se registró el dispositivo: no hay una sesión activa.');
-      return _ResultadoRegistro.detener;
+      return;
     }
-    try {
-      final respuesta = await http
-          .post(
-            ApiConfig.uri('/api/notificaciones/dispositivo/'),
-            headers: {
-              'Authorization': 'Bearer $sesion',
-              'Content-Type': 'application/json',
-            },
-            body: jsonEncode({'token': dispositivo}),
-          )
-          .timeout(const Duration(seconds: 8));
-      if (respuesta.statusCode >= 200 && respuesta.statusCode < 300) {
-        return _ResultadoRegistro.exitoso;
-      }
-      debugPrint(
-        'El backend rechazó el registro de notificaciones '
-        '(HTTP ${respuesta.statusCode}).',
-      );
-      if (respuesta.statusCode == 408 ||
-          respuesta.statusCode == 429 ||
-          respuesta.statusCode >= 500) {
-        return _ResultadoRegistro.reintentar;
-      }
-      return _ResultadoRegistro.detener;
-    } catch (error) {
-      debugPrint(
-        'No se registró el dispositivo para notificaciones '
-        '(intento $intento de $_maxIntentosRegistro): $error',
-      );
-      return _ResultadoRegistro.reintentar;
+    final registrado = await _registrador.registrar(
+      dispositivo: dispositivo,
+      sesion: sesion,
+      continuar: () => _sesionActiva && dispositivo == _dispositivoActual,
+    );
+    if (registrado) {
+      _ultimoRegistroExitoso = DateTime.now();
     }
   }
 
@@ -284,37 +236,44 @@ class NotificacionesService with WidgetsBindingObserver {
     if (notificacion == null) {
       return;
     }
+    final android = _locales
+        .resolvePlatformSpecificImplementation<
+          AndroidFlutterLocalNotificationsPlugin
+        >();
+    try {
+      final permitidas = await android?.areNotificationsEnabled();
+      if (permitidas == false) {
+        debugPrint(
+          'La notificación llegó, pero Android no permite mostrar avisos.',
+        );
+        return;
+      }
+    } catch (error) {
+      debugPrint('No se pudo comprobar el permiso de notificaciones: $error');
+      return;
+    }
     final audible =
         mensaje.data['sonido'] == 'true' ||
         mensaje.notification?.android?.channelId ==
             NotificacionesConfig.canalSonido;
-    final canal = audible
-        ? NotificacionesConfig.canalSonido
-        : NotificacionesConfig.canalSilencioso;
-    await _locales.show(
-      id: mensaje.messageId.hashCode,
-      title: notificacion.title,
-      body: notificacion.body,
-      notificationDetails: NotificationDetails(
-        android: AndroidNotificationDetails(
-          canal,
-          audible ? 'Avisos importantes' : 'Actualizaciones del pedido',
-          channelDescription: audible
-              ? 'Pedidos nuevos, entregas disponibles y llegada.'
-              : 'Precio, ruta, cancelaciones y mensajes.',
-          importance: audible ? Importance.high : Importance.defaultImportance,
-          priority: audible ? Priority.high : Priority.defaultPriority,
-          playSound: audible,
-          enableVibration: audible,
-          icon: 'ic_notification',
-          largeIcon: const DrawableResourceAndroidBitmap('ic_launcher'),
-          color: const Color(0xFF1B679B),
-          tag:
-              '${mensaje.data['tipo']}_${mensaje.data['pedido_id'] ?? 'general'}',
+    try {
+      await _locales.show(
+        id: mensaje.messageId.hashCode,
+        title: notificacion.title,
+        body: notificacion.body,
+        notificationDetails: NotificationDetails(
+          android: detallesNotificacionAndroid(
+            audible: audible,
+            tag:
+                '${mensaje.data['tipo']}_'
+                '${mensaje.data['pedido_id'] ?? 'general'}',
+          ),
         ),
-      ),
-      payload: mensaje.data['ruta'],
-    );
+        payload: mensaje.data['ruta'],
+      );
+    } catch (error) {
+      debugPrint('Android no pudo mostrar la notificación recibida: $error');
+    }
   }
 
   void _abrirMensaje(RemoteMessage mensaje) {
@@ -327,5 +286,6 @@ class NotificacionesService with WidgetsBindingObserver {
   Future<void> dispose() async {
     WidgetsBinding.instance.removeObserver(this);
     await _registro?.cancel();
+    _registrador.dispose();
   }
 }
