@@ -1,6 +1,19 @@
 <img width="3168" height="1344" alt="Banner de MiMercado+" src="https://github.com/user-attachments/assets/34726fb6-e09d-4640-b07c-24c972b221e1" />
 
-# MiMercado+
+<p align="center">
+  <img src="https://img.shields.io/badge/versión-1.1.0-2469A0" alt="Versión 1.1.0">
+  <img src="https://img.shields.io/badge/Flutter-3DDAF-02569B?logo=flutter&logoColor=white" alt="Flutter">
+  <img src="https://img.shields.io/badge/Django-5.2-092E20?logo=django&logoColor=white" alt="Django">
+  <img src="https://img.shields.io/badge/PostgreSQL-Supabase-3DDAF?logo=postgresql&logoColor=white" alt="PostgreSQL">
+  <img src="https://img.shields.io/badge/Firebase-FCM-FFCA28?logo=firebase&logoColor=black" alt="Firebase">
+  <img src="https://img.shields.io/badge/plataforma-Android-8BE27E?logo=android&logoColor=white" alt="Android">
+  <img src="https://img.shields.io/badge/estado-en%20desarrollo-10BCE3" alt="En desarrollo">
+</p>
+<h1 align="center">MiMercado+</h1>
+
+<p align="center">
+  Del mercado a tu puerta: fresco, rápido y accesible.
+</p>
 
 Aplicación móvil accesible para conectar compradores, comerciantes de mercados locales y repartidores mediante un solo flujo de compra, preparación, pago y entrega.
 
