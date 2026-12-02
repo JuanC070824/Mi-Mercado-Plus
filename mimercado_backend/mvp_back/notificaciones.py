@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 from django.db import DatabaseError, close_old_connections
@@ -16,7 +17,7 @@ _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='fcm')
 # Los nombres coinciden con los canales creados por Flutter. Para cambiar el
 # sonido en el futuro se crea un canal nuevo en ambos lados (Android conserva
 # la configuración de canales ya instalados).
-CANAL_SONIDO = 'mimercado_urgentes_v1'
+CANAL_SONIDO = 'mimercado_avisos_v2'
 CANAL_SILENCIOSO = 'mimercado_silenciosas_v1'
 
 
@@ -36,8 +37,11 @@ def _app_firebase():
             return firebase_admin.initialize_app(credentials.Certificate(json.loads(raw)))
         if archivo:
             return firebase_admin.initialize_app(credentials.Certificate(archivo))
-    except (ValueError, OSError, json.JSONDecodeError):
-        logger.exception('Las credenciales de Firebase no son válidas.')
+    except (ValueError, OSError, json.JSONDecodeError) as exc:
+        logger.error(
+            'Las credenciales de Firebase no son válidas. tipo_error=%s',
+            exc.__class__.__name__,
+        )
         return None
     logger.info('Firebase no está configurado en este servidor; se omitió el aviso push.')
     return None
@@ -53,11 +57,16 @@ def _enviar(usuario_ids, titulo, cuerpo, tipo, pedido_id=None, ruta=None, sonido
 
         ids = list({int(x) for x in usuario_ids if x})
         if not ids:
+            logger.info('FCM omitido: destinatarios=0 tipo=%s', tipo)
             return
         preferencias = dict(Usuario.objects.filter(pk__in=ids).values_list('id', 'sonido'))
         filas = list(DispositivoPush.objects.filter(
             usuario_id__in=ids, activo=True,
         ).values_list('token', 'usuario_id'))
+        logger.info(
+            'FCM preparado: destinatarios=%d dispositivos=%d tipo=%s',
+            len(ids), len(filas), tipo,
+        )
         grupos = {True: [], False: []}
         for token, usuario_id in filas:
             audible = bool(sonido and preferencias.get(usuario_id, True))
@@ -67,6 +76,10 @@ def _enviar(usuario_ids, titulo, cuerpo, tipo, pedido_id=None, ruta=None, sonido
             datos['pedido_id'] = str(pedido_id)
         if ruta:
             datos['ruta'] = ruta
+        total_exitosos = 0
+        total_fallidos = 0
+        total_desactivados = 0
+        tipos_error = Counter()
         for audible, tokens in grupos.items():
             for inicio in range(0, len(tokens), 500):
                 lote = tokens[inicio:inicio + 500]
@@ -86,6 +99,19 @@ def _enviar(usuario_ids, titulo, cuerpo, tipo, pedido_id=None, ruta=None, sonido
                     ),
                 )
                 respuesta = messaging.send_each_for_multicast(mensaje, app=app)
+                total_exitosos += sum(
+                    1 for resultado in respuesta.responses if resultado.success
+                )
+                fallidos = [
+                    resultado for resultado in respuesta.responses
+                    if not resultado.success
+                ]
+                total_fallidos += len(fallidos)
+                tipos_error.update(
+                    resultado.exception.__class__.__name__
+                    if resultado.exception is not None else 'ErrorDesconocido'
+                    for resultado in fallidos
+                )
                 invalidos = [
                     token for token, resultado in zip(lote, respuesta.responses)
                     if not resultado.success and resultado.exception is not None
@@ -94,17 +120,37 @@ def _enviar(usuario_ids, titulo, cuerpo, tipo, pedido_id=None, ruta=None, sonido
                     }
                 ]
                 if invalidos:
-                    DispositivoPush.objects.filter(token__in=invalidos).update(activo=False)
-    except DatabaseError:
-        logger.exception('Falta aplicar la migración de dispositivos push.')
-    except Exception:
+                    total_desactivados += DispositivoPush.objects.filter(
+                        token__in=invalidos,
+                    ).update(activo=False)
+        if tipos_error:
+            resumen_errores = ','.join(
+                f'{nombre}:{cantidad}'
+                for nombre, cantidad in sorted(tipos_error.items())
+            )
+            logger.warning('FCM fallos por tipo: %s', resumen_errores)
+        logger.info(
+            'FCM resultado: dispositivos=%d exitosos=%d fallidos=%d '
+            'desactivados=%d tipo=%s',
+            len(filas), total_exitosos, total_fallidos,
+            total_desactivados, tipo,
+        )
+    except DatabaseError as exc:
+        logger.error(
+            'Falta aplicar la migración de dispositivos push. tipo_error=%s',
+            exc.__class__.__name__,
+        )
+    except Exception as exc:
         # Una caída de Firebase nunca debe impedir comprar, vender o repartir.
-        logger.exception('No se pudo enviar una notificación FCM.')
+        logger.error(
+            'No se pudo enviar una notificación FCM. tipo_error=%s',
+            exc.__class__.__name__,
+        )
     finally:
         close_old_connections()
 
 
-def notificar_usuarios(usuario_ids, titulo, cuerpo, tipo, *, pedido_id=None, ruta=None, sonido=False):
+def notificar_usuarios(usuario_ids, titulo, cuerpo, tipo, *, pedido_id=None, ruta=None, sonido=True):
     """Programa el envío en segundo plano; la operación HTTP no espera a FCM."""
     _executor.submit(
         _enviar, list(usuario_ids), titulo, cuerpo, tipo, pedido_id, ruta, sonido,

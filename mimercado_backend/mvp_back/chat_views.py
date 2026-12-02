@@ -191,8 +191,8 @@ class PedidoChatView(APIView):
         )
         transaction.on_commit(lambda: notificar_usuarios(
             [destinatario], f'Nuevo mensaje de {remitente}',
-            'Abre MiMercado+ para leerlo.',
-            'mensaje_chat', pedido_id=pedido.pk, ruta=ruta))
+            texto,
+            'mensaje_chat', pedido_id=pedido.pk, ruta=ruta, sonido=True))
         return Response({
             'id': mensaje.pk,
             'texto': mensaje.texto,
