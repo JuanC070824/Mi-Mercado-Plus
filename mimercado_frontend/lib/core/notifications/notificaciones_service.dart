@@ -17,7 +17,9 @@ Future<void> manejarNotificacionEnSegundoPlano(RemoteMessage mensaje) async {
   await Firebase.initializeApp();
 }
 
-class NotificacionesService {
+enum _ResultadoRegistro { exitoso, reintentar, detener }
+
+class NotificacionesService with WidgetsBindingObserver {
   NotificacionesService._();
   static final instancia = NotificacionesService._();
 
@@ -26,6 +28,10 @@ class NotificacionesService {
   String? _dispositivoActual;
   bool _inicializado = false;
   bool _sesionActiva = false;
+  DateTime? _ultimoRegistroExitoso;
+
+  static const _maxIntentosRegistro = 3;
+  static const _revalidarRegistroCada = Duration(minutes: 5);
 
   /// El router asigna este callback para abrir la pantalla indicada al tocar.
   void Function(String ruta)? alAbrirRuta;
@@ -86,12 +92,18 @@ class NotificacionesService {
       );
       FirebaseMessaging.onMessage.listen(_mostrarEnPrimerPlano);
       FirebaseMessaging.onMessageOpenedApp.listen(_abrirMensaje);
-      _registro = FirebaseMessaging.instance.onRegistered.listen((token) {
-        _dispositivoActual = token;
-        if (_sesionActiva) {
-          unawaited(_registrarToken(token));
-        }
-      });
+      _registro = FirebaseMessaging.instance.onRegistered.listen(
+        (token) {
+          _dispositivoActual = token;
+          if (_sesionActiva) {
+            unawaited(_registrarConReintentos(token));
+          }
+        },
+        onError: (Object error) {
+          debugPrint('Firebase no pudo registrar este dispositivo: $error');
+        },
+      );
+      WidgetsBinding.instance.addObserver(this);
       _inicializado = true;
     } catch (error) {
       debugPrint('Firebase no pudo inicializarse: $error');
@@ -107,20 +119,69 @@ class NotificacionesService {
       return;
     }
     _sesionActiva = true;
-    await FirebaseMessaging.instance.requestPermission(
-      alert: true,
-      badge: true,
-      sound: true,
-    );
-    final android = _locales
-        .resolvePlatformSpecificImplementation<
-          AndroidFlutterLocalNotificationsPlugin
-        >();
-    await android?.requestNotificationsPermission();
-    await FirebaseMessaging.instance.register();
-    final inicial = await FirebaseMessaging.instance.getInitialMessage();
-    if (inicial != null) {
-      _abrirMensaje(inicial);
+    try {
+      final permiso = await FirebaseMessaging.instance.requestPermission(
+        alert: true,
+        badge: true,
+        sound: true,
+      );
+      if (permiso.authorizationStatus == AuthorizationStatus.denied) {
+        debugPrint(
+          'El dispositivo no se registró: el permiso de notificaciones fue denegado.',
+        );
+        return;
+      }
+      final android = _locales
+          .resolvePlatformSpecificImplementation<
+            AndroidFlutterLocalNotificationsPlugin
+          >();
+      final permisoAndroid = await android?.requestNotificationsPermission();
+      if (permisoAndroid == false) {
+        debugPrint(
+          'El dispositivo no se registró: Android bloqueó las notificaciones.',
+        );
+        return;
+      }
+
+      // onRegistered entrega el identificador también cuando la instalación ya
+      // estaba registrada. El listener se configura antes de llegar aquí.
+      await FirebaseMessaging.instance.register();
+      final dispositivo = _dispositivoActual;
+      if (dispositivo != null) {
+        await _registrarConReintentos(dispositivo);
+      }
+      final inicial = await FirebaseMessaging.instance.getInitialMessage();
+      if (inicial != null) {
+        _abrirMensaje(inicial);
+      }
+    } catch (error) {
+      debugPrint('No se pudieron activar las notificaciones: $error');
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _sesionActiva) {
+      unawaited(_revalidarRegistro());
+    }
+  }
+
+  Future<void> _revalidarRegistro() async {
+    try {
+      final dispositivo = _dispositivoActual;
+      if (dispositivo == null) {
+        await FirebaseMessaging.instance.register();
+        return;
+      }
+      final ultimo = _ultimoRegistroExitoso;
+      if (ultimo == null ||
+          DateTime.now().difference(ultimo) >= _revalidarRegistroCada) {
+        await _registrarConReintentos(dispositivo);
+      }
+    } catch (error) {
+      debugPrint(
+        'No se pudo revalidar el dispositivo de notificaciones: $error',
+      );
     }
   }
 
@@ -147,29 +208,74 @@ class NotificacionesService {
           .timeout(const Duration(seconds: 8));
       await FirebaseMessaging.instance.unregister();
       _dispositivoActual = null;
-    } catch (_) {
+      _ultimoRegistroExitoso = null;
+    } catch (error) {
       // Cerrar sesión no debe quedar bloqueado por la red.
+      debugPrint('No se pudo retirar el dispositivo de notificaciones: $error');
     }
   }
 
-  Future<void> _registrarToken(String token) async {
+  Future<void> _registrarConReintentos(String dispositivo) async {
+    for (var intento = 1; intento <= _maxIntentosRegistro; intento++) {
+      if (!_sesionActiva || dispositivo != _dispositivoActual) {
+        return;
+      }
+      final resultado = await _registrarDispositivo(dispositivo, intento);
+      if (resultado == _ResultadoRegistro.exitoso) {
+        _ultimoRegistroExitoso = DateTime.now();
+        return;
+      }
+      if (resultado == _ResultadoRegistro.detener ||
+          intento == _maxIntentosRegistro) {
+        return;
+      }
+      await Future<void>.delayed(
+        intento == 1
+            ? const Duration(milliseconds: 400)
+            : const Duration(seconds: 1),
+      );
+    }
+  }
+
+  Future<_ResultadoRegistro> _registrarDispositivo(
+    String dispositivo,
+    int intento,
+  ) async {
     final sesion = SesionState.token;
     if (sesion == null) {
-      return;
+      debugPrint('No se registró el dispositivo: no hay una sesión activa.');
+      return _ResultadoRegistro.detener;
     }
     try {
-      await http
+      final respuesta = await http
           .post(
             ApiConfig.uri('/api/notificaciones/dispositivo/'),
             headers: {
               'Authorization': 'Bearer $sesion',
               'Content-Type': 'application/json',
             },
-            body: jsonEncode({'token': token}),
+            body: jsonEncode({'token': dispositivo}),
           )
           .timeout(const Duration(seconds: 8));
+      if (respuesta.statusCode >= 200 && respuesta.statusCode < 300) {
+        return _ResultadoRegistro.exitoso;
+      }
+      debugPrint(
+        'El backend rechazó el registro de notificaciones '
+        '(HTTP ${respuesta.statusCode}).',
+      );
+      if (respuesta.statusCode == 408 ||
+          respuesta.statusCode == 429 ||
+          respuesta.statusCode >= 500) {
+        return _ResultadoRegistro.reintentar;
+      }
+      return _ResultadoRegistro.detener;
     } catch (error) {
-      debugPrint('No se registró el dispositivo para notificaciones: $error');
+      debugPrint(
+        'No se registró el dispositivo para notificaciones '
+        '(intento $intento de $_maxIntentosRegistro): $error',
+      );
+      return _ResultadoRegistro.reintentar;
     }
   }
 
@@ -219,6 +325,7 @@ class NotificacionesService {
   }
 
   Future<void> dispose() async {
+    WidgetsBinding.instance.removeObserver(this);
     await _registro?.cancel();
   }
 }
