@@ -2,8 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../../chat/widgets/chat_pedido_sheet.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/notifications/aviso_interno.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/widgets/componentes_app.dart';
 import '../../../data/models/pedido.dart';
@@ -226,12 +226,10 @@ class _RepartidorOperacionesScreenState
     if (_dialogo || _ocupado) return;
     _avisados.add(pedido.id);
     if (automatica) {
-      if (_inicio?['sonido'] == true) {
-        SystemSound.play(SystemSoundType.alert).catchError((_) {});
-      }
-      if (_inicio?['vibracion'] == true) {
-        HapticFeedback.heavyImpact().catchError((_) {});
-      }
+      await reproducirAvisoInterno(
+        sonido: _inicio?['sonido'] == true,
+        vibracion: _inicio?['vibracion'] == true,
+      );
     }
     final aceptar = await _enDialogo(
       () => mostrarOfertaRepartidor(

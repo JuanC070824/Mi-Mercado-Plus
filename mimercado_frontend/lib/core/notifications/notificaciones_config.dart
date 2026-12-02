@@ -7,7 +7,9 @@
 class NotificacionesConfig {
   NotificacionesConfig._();
 
-  static const canalSonido = 'mimercado_urgentes_v1';
+  // Se usa un identificador nuevo porque Android conserva para siempre la
+  // configuración del canal ya creado, incluso después de actualizar la app.
+  static const canalSonido = 'mimercado_avisos_v2';
   static const canalSilencioso = 'mimercado_silenciosas_v1';
 
   /// `default` usa el sonido elegido por el usuario en Android.

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../../core/config/api_config.dart';
+import '../../../core/notifications/aviso_interno.dart';
 import '../../../data/repositories/pedidos_api_repository.dart';
 import '../../../data/repositories/mercadopago_api_repository.dart';
 import '../widgets/pago_yape_simulado.dart';
@@ -121,6 +122,10 @@ class _MiPedidoScreenState extends State<MiPedidoScreen> {
     if (p == null || p.estado != EstadoPedido.esperandoConfirmacion) return;
     if (!(ModalRoute.of(context)?.isCurrent ?? false)) return;
     if (!_precioMostrado.add(p.id)) return;
+    reproducirAvisoInterno(
+      sonido: widget.usuario.sonido,
+      vibracion: widget.usuario.vibracion,
+    );
     _verPrecio(p);
   }
 
