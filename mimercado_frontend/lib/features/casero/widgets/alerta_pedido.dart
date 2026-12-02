@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import '../../../core/notifications/aviso_interno.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/utils/formato.dart';
 import '../../../core/widgets/componentes_app.dart';
@@ -90,8 +90,7 @@ Future<bool?> mostrarNuevoPedido(
   required PedidoPuesto parte,
   required Usuario casero,
 }) {
-  if (casero.sonido) SystemSound.play(SystemSoundType.alert);
-  if (casero.vibracion) HapticFeedback.heavyImpact();
+  reproducirAvisoInterno(sonido: casero.sonido, vibracion: casero.vibracion);
   final compartido = textoCompartido(pedido, parte);
 
   return showDialog<bool>(
